@@ -1254,6 +1254,11 @@ int R_TryStitchingPatch( int grid1num ) {
 	numstitches = 0;
 	grid1 = (srfGridMesh_t *) s_worldData.surfaces[grid1num].data;
 	for ( j = 0; j < s_worldData.numsurfaces; j++ ) {
+#ifdef CMOD_NEW_MEMORY_ALLOC
+		// Self-stitching can free and replace the source grid. Leaving the
+		// old pointer can lead to crashes under the new allocator.
+		grid1 = (srfGridMesh_t *) s_worldData.surfaces[grid1num].data;
+#endif
 		//
 		grid2 = (srfGridMesh_t *) s_worldData.surfaces[j].data;
 		// if this surface is not a grid
