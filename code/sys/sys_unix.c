@@ -502,7 +502,9 @@ static qboolean Sys_ShouldUseLegacyHomePath(void)
 			return !Sys_MigrateToXDG( );
 
 		// Guard against asking again in future
-		fclose( fopen( migrationRefusedPath, "w" ) );
+		FILE *migrationRefusedFile = fopen( migrationRefusedPath, "w" );
+		if( migrationRefusedFile )
+			fclose( migrationRefusedFile );
 	}
 
 	return qtrue;

@@ -347,76 +347,28 @@ void Huff_offsetTransmit (huff_t *huff, int ch, byte *fout, int *offset, int max
 }
 
 void Huff_Decompress(msg_t *mbuf, int offset) {
-	int			ch, cch, i, j, size;
+	int			ch, cch, i, j, size, bitOffset, bitCount;
 	byte		seq[65536];
 	byte*		buffer;
 	huff_t		huff;
 
 #ifdef CMOD_MISC_SECURITY
-	int maxoffset;
-
 	if ( !mbuf || !mbuf->data || offset < 0 || mbuf->cursize < offset ||
 			mbuf->maxsize < mbuf->cursize ||
 			mbuf->cursize - offset > 0x0fffffff ) {
 		return;
 	}
+#endif
 
-	size = mbuf->cursize - offset;
-	buffer = mbuf->data + offset;
-
-	if ( size < 2 ) {
-		if ( size >= 0 ) {
-			mbuf->cursize = offset;
-		}
-		return;
-	}
-
-	Com_Memset(&huff, 0, sizeof(huff_t));
-	// Initialize the tree & list with the NYT node
-	huff.tree = huff.lhead = huff.ltail = huff.loc[NYT] = &(huff.nodeList[huff.blocNode++]);
-	huff.tree->symbol = NYT;
-	huff.tree->weight = 0;
-	huff.lhead->next = huff.lhead->prev = NULL;
-	huff.tree->parent = huff.tree->left = huff.tree->right = NULL;
-
-	cch = buffer[0]*256 + buffer[1];
-	// don't overflow with bad messages
-	if ( cch > mbuf->maxsize - offset ) {
-		cch = mbuf->maxsize - offset;
-	}
-	if ( cch > (int)sizeof( seq ) ) {
-		cch = sizeof( seq );
-	}
-	bloc = 16;
-	maxoffset = size << 3;
-
-	for ( j = 0; j < cch; j++ ) {
-		ch = 0;
-		Huff_offsetReceive(huff.tree, &ch, buffer, &bloc, maxoffset);				/* Get a character */
-		if ( bloc > maxoffset ) {
-			break;
-		}
-		if ( ch == NYT ) {								/* We got a NYT, get the symbol associated with it */
-			if ( bloc + 8 > maxoffset ) {
-				break;
-			}
-			ch = 0;
-			for ( i = 0; i < 8; i++ ) {
-				ch = (ch<<1) + get_bit(buffer);
-			}
-		}
-
-		seq[j] = ch;									/* Write symbol */
-
-		Huff_addRef(&huff, (byte)ch);								/* Increment node */
-	}
-	mbuf->cursize = j + offset;
-	Com_Memcpy(mbuf->data + offset, seq, j);
-#else
 	size = mbuf->cursize - offset;
 	buffer = mbuf->data + offset;
 
 	if ( size <= 0 ) {
+		return;
+	}
+
+	if ( size == 1 ) {
+		mbuf->cursize = offset;
 		return;
 	}
 
@@ -433,21 +385,30 @@ void Huff_Decompress(msg_t *mbuf, int offset) {
 	if ( cch > mbuf->maxsize - offset ) {
 		cch = mbuf->maxsize - offset;
 	}
-	bloc = 16;
+#ifdef CMOD_MISC_SECURITY
+	if ( cch > (int)sizeof( seq ) ) {
+		cch = sizeof( seq );
+	}
+#endif
+	bitOffset = 16;
+	bitCount = size << 3;
 
 	for ( j = 0; j < cch; j++ ) {
-		ch = 0;
-		// don't overflow reading from the messages
-		// FIXME: would it be better to have an overflow check in get_bit ?
-		if ( (bloc >> 3) > size ) {
-			seq[j] = 0;
+		Huff_offsetReceive(huff.tree, &ch, buffer, &bitOffset, bitCount);	/* Get a character */
+		if ( bitOffset > bitCount ) {
 			break;
 		}
-		Huff_Receive(huff.tree, &ch, buffer);				/* Get a character */
 		if ( ch == NYT ) {								/* We got a NYT, get the symbol associated with it */
+#ifdef CMOD_MISC_SECURITY
+			if ( bitCount - bitOffset < 8 ) {
+#else
+			if ( bitOffset + 8 > bitCount ) {
+#endif
+				break;
+			}
 			ch = 0;
 			for ( i = 0; i < 8; i++ ) {
-				ch = (ch<<1) + get_bit(buffer);
+				ch = (ch<<1) + Huff_getBit(buffer, &bitOffset);
 			}
 		}
     
@@ -455,9 +416,8 @@ void Huff_Decompress(msg_t *mbuf, int offset) {
 
 		Huff_addRef(&huff, (byte)ch);								/* Increment node */
 	}
-	mbuf->cursize = cch + offset;
-	Com_Memcpy(mbuf->data + offset, seq, cch);
-#endif
+	mbuf->cursize = j + offset;
+	Com_Memcpy(mbuf->data + offset, seq, j);
 }
 
 extern 	int oldsize;
