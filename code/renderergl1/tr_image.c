@@ -37,7 +37,7 @@ static	image_t*		hashTable[FILE_HASH_SIZE];
 void R_GammaCorrect( byte *buffer, int bufSize ) {
 	int i;
 
-#ifdef CMOD_FRAMEBUFFER
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
 	if ( tr.framebuffer_active ) {
 		// Screenshot/video images should already be gamma corrected by framebuffer.
 		return;
@@ -1455,7 +1455,7 @@ void R_SetColorMappings( void ) {
 		tr.overbrightFactor = r_autoOverBrightFactorMax->value;
 #endif
 
-#ifdef CMOD_FRAMEBUFFER
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
 	if(!tr.framebuffer_active)
 #endif
 	if(!glConfig.deviceSupportsGamma || !glConfig.isFullscreen) {
@@ -1550,7 +1550,7 @@ void R_SetColorMappings( void ) {
 		s_intensitytable[i] = j;
 	}
 
-#ifdef CMOD_FRAMEBUFFER
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
 	if(glConfig.deviceSupportsGamma && !tr.framebuffer_active)
 		// GLimp_SetGamma is responsible to set glConfig.deviceSupportsGamma to qfalse if it fails
 #else
@@ -1568,7 +1568,7 @@ R_InitImages
 */
 void	R_InitImages( void ) {
 	Com_Memset(hashTable, 0, sizeof(hashTable));
-#ifdef CMOD_FRAMEBUFFER
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
 	glConfig.deviceSupportsGamma = (tr.framebuffer_active || !r_ignorehwgamma->integer) ? qtrue : qfalse;
 
 	// First pass, if attempting to load hardware gamma

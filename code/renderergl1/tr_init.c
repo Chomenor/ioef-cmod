@@ -208,7 +208,7 @@ cvar_t	*r_autoOverBrightFactorShift;
 cvar_t	*r_autoEnvMapMode;
 #endif
 
-#ifdef CMOD_FRAMEBUFFER
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
 cvar_t	*r_framebuffer;
 #endif
 
@@ -1003,7 +1003,7 @@ void GfxInfo_f( void )
 		ri.Printf( PRINT_ALL, "N/A\n" );
 	}
 #ifdef CMOD_MAP_BRIGHTNESS_SETTINGS
-#ifdef CMOD_FRAMEBUFFER
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
 	if(tr.framebuffer_active) ri.Printf(PRINT_ALL, "GAMMA: framebuffer w/ %g overbright factor\n", tr.overbrightFactor);
 	else
 #endif
@@ -1276,7 +1276,7 @@ void R_Register( void )
 	r_autoEnvMapMode = ri.Cvar_Get("r_autoEnvMapMode", "", 0);
 #endif
 
-#ifdef CMOD_FRAMEBUFFER
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
 	r_framebuffer = ri.Cvar_Get("r_framebuffer", "1", CVAR_ARCHIVE | CVAR_LATCH);
 #endif
 
@@ -1291,7 +1291,7 @@ void R_Register( void )
 	ri.Cmd_AddCommand( "screenshotJPEG", R_ScreenShotJPEG_f );
 	ri.Cmd_AddCommand( "gfxinfo", GfxInfo_f );
 	ri.Cmd_AddCommand( "minimize", GLimp_Minimize );
-#ifdef CMOD_FRAMEBUFFER
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
 	ri.Cmd_AddCommand( "fbo_test", framebuffer_test );
 #endif
 }
@@ -1401,7 +1401,7 @@ void R_Init( void ) {
 
 	InitOpenGL();
 
-#ifdef CMOD_FRAMEBUFFER
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
 	framebuffer_init();
 #endif
 
@@ -1443,14 +1443,14 @@ void RE_Shutdown( qboolean destroyWindow ) {
 	ri.Cmd_RemoveCommand( "screenshotJPEG" );
 	ri.Cmd_RemoveCommand( "gfxinfo" );
 	ri.Cmd_RemoveCommand( "minimize" );
-#ifdef CMOD_FRAMEBUFFER
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
 	ri.Cmd_RemoveCommand( "fbo_test" );
 #endif
 
 
 	if ( tr.registered ) {
 		R_IssuePendingRenderCommands();
-#ifdef CMOD_FRAMEBUFFER
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
 		framebuffer_shutdown();
 #endif
 		R_DeleteTextures();

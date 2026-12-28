@@ -476,7 +476,7 @@ void RB_RenderFlares (void) {
 
 //	RB_AddDlightFlares();
 
-#ifdef CMOD_FRAMEBUFFER
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
 	if ( r_ext_multisample->integer ) {
 		if ( !r_activeFlares ) {
 			return;
@@ -516,7 +516,7 @@ void RB_RenderFlares (void) {
 		prev = &f->next;
 	}
 
-#ifdef CMOD_FRAMEBUFFER
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
 	if ( r_ext_multisample->integer ) {
 		framebuffer_bind();
 	}

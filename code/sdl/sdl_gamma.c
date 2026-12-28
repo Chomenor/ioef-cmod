@@ -80,7 +80,7 @@ void GLimp_SetGamma( unsigned char red[256], unsigned char green[256], unsigned 
 	if (SDL_SetWindowGammaRamp(SDL_window, table[0], table[1], table[2]) < 0)
 	{
 		ri.Printf( PRINT_DEVELOPER, "SDL_SetWindowGammaRamp() failed: %s\n", SDL_GetError() );
-#ifdef CMOD_FRAMEBUFFER
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
 		glConfig.deviceSupportsGamma = qfalse;
 #endif
 	}

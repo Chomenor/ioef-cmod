@@ -154,7 +154,7 @@
 
 // [FEATURE] Support framebuffer-based gamma, which allows r_gamma to work without changing system gamma settings
 #if defined(CMOD_MAP_BRIGHTNESS_SETTINGS)	// required
-#define CMOD_FRAMEBUFFER
+#define CMOD_GL1_FRAMEBUFFER_GAMMA
 #endif
 
 // [FEATURE] Support separate mode setting in windowed/fullscreen mode (r_mode and r_fullscreenMode)

@@ -1119,7 +1119,7 @@ const void	*RB_SwapBuffers( const void *data ) {
 		qglFinish();
 	}
 
-#ifdef CMOD_FRAMEBUFFER
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
 	framebuffer_render();
 #endif
 
@@ -1145,7 +1145,7 @@ void RB_ExecuteRenderCommands( const void *data ) {
 	while ( 1 ) {
 		data = PADP(data, sizeof(void *));
 
-#ifdef CMOD_FRAMEBUFFER
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
 		if ( *(const int *)data == RC_SCREENSHOT || *(const int *)data == RC_VIDEOFRAME ) {
 			framebuffer_unbind();
 		} else {

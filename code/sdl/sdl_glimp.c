@@ -1240,7 +1240,7 @@ success:
 	glConfig.driverType = GLDRV_ICD;
 	glConfig.hardwareType = GLHW_GENERIC;
 
-#ifdef CMOD_FRAMEBUFFER
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
 	// Only need to set this for gl2 renderer, because gl1 has its own handling
 	if ( !fixedFunction )
 #endif

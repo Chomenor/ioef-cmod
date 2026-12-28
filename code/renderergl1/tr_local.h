@@ -904,7 +904,7 @@ typedef struct {
 	qboolean				new_filesystem;		// use new filesystem calls
 #endif
 
-#ifdef CMOD_FRAMEBUFFER
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
 	qboolean				framebuffer_active;
 #endif
 
@@ -1145,7 +1145,7 @@ extern	cvar_t	*r_autoOverBrightFactorShift;
 extern	cvar_t	*r_autoEnvMapMode;
 #endif
 
-#ifdef CMOD_FRAMEBUFFER
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
 extern	cvar_t	*r_framebuffer;
 #endif
 
@@ -1687,7 +1687,7 @@ void ProjectDlightTexture_altivec( void );
 void RB_CalcDiffuseColor_altivec( unsigned char *colors );
 #endif
 
-#ifdef CMOD_FRAMEBUFFER
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
 void framebuffer_shutdown(void);
 void framebuffer_init(void);
 void framebuffer_render(void);

@@ -28,7 +28,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // Based on opengl-tutorial.org/intermediate-tutorials/tutorial-14-render-to-texture
 // and ioq3 opengl2 renderer
 
-#ifdef CMOD_FRAMEBUFFER
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
 #include "../renderergl1/tr_local.h"
 #include "SDL.h"
 
@@ -489,4 +489,4 @@ void framebuffer_test(void) {
 	if(tr.framebuffer_active) framebuffer_shutdown();
 	else framebuffer_init(); }
 
-#endif	// CMOD_FRAMEBUFFER
+#endif	// CMOD_GL1_FRAMEBUFFER_GAMMA
