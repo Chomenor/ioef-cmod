@@ -154,6 +154,7 @@
 
 // [FEATURE] Support framebuffer-based gamma, which allows r_gamma to work without changing system
 // gamma settings
+// AI USE: Fixes and tweaks (30%)
 #define CMOD_GL1_FRAMEBUFFER_GAMMA
 
 /* ******************************************************************************** */

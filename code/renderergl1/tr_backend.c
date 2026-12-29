@@ -967,7 +967,14 @@ const void	*RB_DrawBuffer( const void *data ) {
 
 	cmd = (const drawBufferCommand_t *)data;
 
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
+	// GL_FRONT and GL_BACK select the window buffer used for presentation.
+	framebuffer_unbind();
+#endif
 	qglDrawBuffer( cmd->buffer );
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
+	framebuffer_begin_frame();
+#endif
 
 	// clear screen for debugging
 	if ( r_clear->integer ) {
@@ -1099,6 +1106,27 @@ const void	*RB_SwapBuffers( const void *data ) {
 	// we measure overdraw by reading back the stencil buffer and
 	// counting up the number of increments that have happened
 	if ( r_measureOverdraw->integer ) {
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
+		int x, y, stride;
+		GLint packAlign;
+		uint64_t sum = 0;
+		byte *stencilReadback;
+
+		// Each pixel is one byte, but GL may pad rows at odd window widths.
+		qglGetIntegerv( GL_PACK_ALIGNMENT, &packAlign );
+		stride = PAD( glConfig.vidWidth, packAlign );
+		stencilReadback = ri.Hunk_AllocateTempMemory( stride * glConfig.vidHeight );
+		framebuffer_read_stencil( stencilReadback );
+
+		for ( y = 0; y < glConfig.vidHeight; y++ ) {
+			const byte *row = stencilReadback + y * stride;
+			for ( x = 0; x < glConfig.vidWidth; x++ ) {
+				sum += row[x];
+			}
+		}
+
+		backEnd.pc.c_overDraw += (float)sum;
+#else
 		int i;
 		long sum = 0;
 		unsigned char *stencilReadback;
@@ -1111,6 +1139,7 @@ const void	*RB_SwapBuffers( const void *data ) {
 		}
 
 		backEnd.pc.c_overDraw += sum;
+#endif
 		ri.Hunk_FreeTempMemory( stencilReadback );
 	}
 
@@ -1146,11 +1175,7 @@ void RB_ExecuteRenderCommands( const void *data ) {
 		data = PADP(data, sizeof(void *));
 
 #ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
-		if ( *(const int *)data == RC_SCREENSHOT || *(const int *)data == RC_VIDEOFRAME ) {
-			framebuffer_unbind();
-		} else {
-			framebuffer_bind();
-		}
+		framebuffer_bind();
 #endif
 
 		switch ( *(const int *)data ) {

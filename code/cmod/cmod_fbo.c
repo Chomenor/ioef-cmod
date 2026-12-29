@@ -51,6 +51,9 @@ static struct {
 	GLuint resolve_renderbuffer_depth;
 } fbo_state;
 
+// Preserve OOM across retries and shutdown. Reset only in framebuffer_init and framebuffer_resize.
+static qboolean fbo_outOfMemory;
+
 /* ******************************************************************************** */
 // GL Functions
 /* ******************************************************************************** */
@@ -62,6 +65,23 @@ QGL_2_0_PROCS;
 QGL_ARB_framebuffer_object_PROCS;
 QGL_EXT_direct_state_access_PROCS;
 #undef GLE
+
+// The shared GL1 loader does not expose glReadBuffer.
+typedef void APIENTRY ReadBufferproc(GLenum mode);
+static ReadBufferproc *qglReadBuffer;
+
+// Drain every error. Remember OOM across allocation attempts and teardown
+// to avoid retries in an invalid context.
+static qboolean fbo_check_errors(const char *phase) {
+	GLenum error;
+	qboolean success = qtrue;
+	while((error = qglGetError()) != GL_NO_ERROR) {
+		ri.Printf(PRINT_DEVELOPER, "GL1 framebuffer: GL error 0x%X %s\n", error, phase);
+		if(error == GL_OUT_OF_MEMORY) fbo_outOfMemory = qtrue;
+		success = qfalse;
+	}
+	return success;
+}
 
 static struct
 {
@@ -132,18 +152,65 @@ static GLvoid APIENTRY GLDSA_NamedRenderbufferStorageMultisampleEXT(GLuint rende
 	qglRenderbufferStorageMultisample(GL_RENDERBUFFER_EXT, samples, internalformat, width, height);
 }
 
-static void fbo_gls_init(void) {
-	#define GLE(ret, name, ...) qgl##name = (name##proc *) SDL_GL_GetProcAddress("gl" #name);
-	QGL_1_5_PROCS;
-	QGL_2_0_PROCS;
-	QGL_ARB_framebuffer_object_PROCS;
-	//QGL_EXT_direct_state_access_PROCS;
-	#undef GLE
+static qboolean fbo_gls_init(void) {
+	// Require only the functions used by the active framebuffer configuration.
+	#define LOAD_FBO_PROC(name) do { \
+		qgl##name = (name##proc *) SDL_GL_GetProcAddress("gl" #name); \
+		if(!qgl##name) { \
+			Com_Printf("fbo_init failed due to missing gl" #name "\n"); \
+			return qfalse; \
+		} \
+	} while(0)
+
+	LOAD_FBO_PROC(GenBuffers);
+	LOAD_FBO_PROC(BindBuffer);
+	LOAD_FBO_PROC(BufferData);
+	LOAD_FBO_PROC(DeleteBuffers);
+
+	LOAD_FBO_PROC(CreateShader);
+	LOAD_FBO_PROC(ShaderSource);
+	LOAD_FBO_PROC(CompileShader);
+	LOAD_FBO_PROC(GetShaderiv);
+	LOAD_FBO_PROC(GetShaderInfoLog);
+	LOAD_FBO_PROC(DeleteShader);
+	LOAD_FBO_PROC(CreateProgram);
+	LOAD_FBO_PROC(AttachShader);
+	LOAD_FBO_PROC(BindAttribLocation);
+	LOAD_FBO_PROC(LinkProgram);
+	LOAD_FBO_PROC(DetachShader);
+	LOAD_FBO_PROC(GetProgramiv);
+	LOAD_FBO_PROC(DeleteProgram);
+	LOAD_FBO_PROC(UseProgram);
+	LOAD_FBO_PROC(GetUniformLocation);
+	LOAD_FBO_PROC(Uniform1i);
+	LOAD_FBO_PROC(Uniform1f);
+	LOAD_FBO_PROC(EnableVertexAttribArray);
+	LOAD_FBO_PROC(VertexAttribPointer);
+	LOAD_FBO_PROC(DisableVertexAttribArray);
+
+	LOAD_FBO_PROC(GenFramebuffers);
+	LOAD_FBO_PROC(BindFramebuffer);
+	LOAD_FBO_PROC(ReadBuffer);
+	LOAD_FBO_PROC(CheckFramebufferStatus);
+	LOAD_FBO_PROC(FramebufferTexture2D);
+	LOAD_FBO_PROC(FramebufferRenderbuffer);
+	LOAD_FBO_PROC(DeleteFramebuffers);
+	LOAD_FBO_PROC(GenRenderbuffers);
+	LOAD_FBO_PROC(BindRenderbuffer);
+	LOAD_FBO_PROC(RenderbufferStorage);
+	LOAD_FBO_PROC(DeleteRenderbuffers);
+	if(r_ext_multisample->integer) {
+		LOAD_FBO_PROC(RenderbufferStorageMultisample);
+		LOAD_FBO_PROC(BlitFramebuffer);
+	}
+	#undef LOAD_FBO_PROC
 
 	qglCheckNamedFramebufferStatusEXT = GLDSA_CheckNamedFramebufferStatusEXT;
 	qglNamedFramebufferRenderbufferEXT = GLDSA_NamedFramebufferRenderbufferEXT;
 	qglNamedRenderbufferStorageEXT = GLDSA_NamedRenderbufferStorageEXT;
-	qglNamedRenderbufferStorageMultisampleEXT = GLDSA_NamedRenderbufferStorageMultisampleEXT; }
+	qglNamedRenderbufferStorageMultisampleEXT = GLDSA_NamedRenderbufferStorageMultisampleEXT;
+	return qtrue;
+}
 
 /* ******************************************************************************** */
 // Shutdown
@@ -155,7 +222,9 @@ static void free_render_texture(GLuint texture) {
 		glState.currenttextures[glState.currenttmu] = 0; } }
 
 void framebuffer_shutdown(void) {
-	GL_BindFramebuffer(GL_FRAMEBUFFER_EXT, 0);
+	// The gamma program is the first resource retained by initialization.
+	if(fbo_state.gamma_program) fbo_check_errors("before shutdown");
+	if(fbo_state.draw_framebuffer) GL_BindFramebuffer(GL_FRAMEBUFFER_EXT, 0);
 
 	if(fbo_state.render_texture) free_render_texture(fbo_state.render_texture);
 	if(fbo_state.gamma_program) qglDeleteProgram(fbo_state.gamma_program);
@@ -165,6 +234,7 @@ void framebuffer_shutdown(void) {
 	if(fbo_state.draw_framebuffer) qglDeleteFramebuffers(1, &fbo_state.draw_framebuffer);
 	if(fbo_state.resolve_framebuffer) qglDeleteFramebuffers(1, &fbo_state.resolve_framebuffer);
 	if(fbo_state.resolve_renderbuffer_depth) qglDeleteRenderbuffers(1, &fbo_state.resolve_renderbuffer_depth);
+	if(fbo_state.gamma_program) fbo_check_errors("during shutdown");
 
 	Com_Memset(&fbo_state, 0, sizeof(fbo_state));
 	Com_Memset(&glDsaState, 0, sizeof(glDsaState));
@@ -177,8 +247,6 @@ void framebuffer_shutdown(void) {
 
 /* *** Render Texture *** */
 
-#define RENDER_TEXTURE_ID 24
-
 static void bind_render_texture(GLuint texture) {
 	if ( glState.currenttextures[glState.currenttmu] != (int)texture ) {
 		glState.currenttextures[glState.currenttmu] = (int)texture;
@@ -189,7 +257,13 @@ static void attach_render_texture_to_fbo(GLenum fbo, GLuint texture) {
 	qglFramebufferTexture2D(GL_FRAMEBUFFER_EXT, GL_COLOR_ATTACHMENT0_EXT, GL_TEXTURE_2D, texture, 0); }
 
 static GLuint create_render_texture(void) {
-	bind_render_texture(RENDER_TEXTURE_ID);
+	// Returns texture name on success, 0 on error
+	// Name must come from glGenTextures; a fixed name can collide with engine
+	// textures generated after a framebuffer_shutdown released it
+	GLuint texture = 0;
+	qglGenTextures(1, &texture);
+	if(!texture) return 0;
+	bind_render_texture(texture);
 	qglTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, glConfig.vidWidth, glConfig.vidHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
 
 	// Set all necessary texture parameters.
@@ -201,16 +275,16 @@ static GLuint create_render_texture(void) {
 
 	qglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 	qglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-	return RENDER_TEXTURE_ID; }
+	return texture; }
 
 /* *** Gamma Program *** */
 
-static GLuint glsl_create_compiled_shader(const GLchar *buffer, int size, GLenum shaderType) {
+static GLuint glsl_create_compiled_shader(const GLchar *source, GLenum shaderType) {
 	// Returns shader index on success, 0 on error
 	GLint compiled = 0;
 	GLuint shader = qglCreateShader(shaderType);
 	if(!shader) return 0;
-	qglShaderSource(shader, 1, (const GLchar **)&buffer, &size);
+	qglShaderSource(shader, 1, &source, NULL);
 	qglCompileShader(shader);
 	qglGetShaderiv(shader, GL_COMPILE_STATUS, &compiled);
 	if(!compiled) {
@@ -267,11 +341,11 @@ static GLuint glsl_create_gamma_program(void) {
 		"}\n", overBrightFactor);
 
 	// Compile shaders
-	vertex_shader = glsl_create_compiled_shader(vertex_data, sizeof(vertex_data), GL_VERTEX_SHADER);
+	vertex_shader = glsl_create_compiled_shader(vertex_data, GL_VERTEX_SHADER);
 	if(!vertex_shader) {
 		Com_Printf("glsl_create_gamma_program: failed to compile vertex shader\n");
 		goto end; }
-	fragment_shader = glsl_create_compiled_shader(fragment_data, sizeof(fragment_data), GL_FRAGMENT_SHADER);
+	fragment_shader = glsl_create_compiled_shader(fragment_data, GL_FRAGMENT_SHADER);
 	if(!fragment_shader) {
 		Com_Printf("glsl_create_gamma_program: failed to compile fragment shader\n");
 		goto end; }
@@ -309,98 +383,162 @@ static GLuint create_quad_vertexbuffer(void) {
 
 /* *** Main Initialization *** */
 
-static void framebuffer_init2(void) {
-	// Sets tr.framebuffer_active to qtrue on success
+static qboolean fbo_allocate_renderbuffers(int width, int height) {
+	// The draw and resolve buffers must use the same depth/stencil format for blits.
+	GLenum depthFormat = glConfig.stencilBits > 0 ? GL_DEPTH24_STENCIL8 : GL_DEPTH_COMPONENT24_ARB;
+	int samples = r_ext_multisample->integer;
+
+	if(samples) {
+		qglNamedRenderbufferStorageMultisampleEXT(fbo_state.draw_renderbuffer_color, samples, GL_RGBA8, width, height);
+		if(!fbo_check_errors("allocating multisample color storage")) return qfalse;
+		qglNamedRenderbufferStorageMultisampleEXT(fbo_state.draw_renderbuffer_depth, samples, depthFormat, width, height);
+		if(!fbo_check_errors("allocating multisample depth storage")) return qfalse;
+		qglNamedRenderbufferStorageEXT(fbo_state.resolve_renderbuffer_depth, depthFormat, width, height);
+	} else {
+		qglNamedRenderbufferStorageEXT(fbo_state.draw_renderbuffer_depth, depthFormat, width, height);
+	}
+	return fbo_check_errors("allocating depth storage");
+}
+
+static void fbo_clear_storage(int width, int height) {
+	GLbitfield mask = GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT;
+
+	// Initialize the entire allocation, regardless of the previous view's scissor and write masks.
+	GL_BindFramebuffer(GL_FRAMEBUFFER_EXT, fbo_state.draw_framebuffer);
+	qglScissor(0, 0, width, height);
+	qglColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	GL_State(glState.glStateBits | GLS_DEPTHMASK_TRUE);
+	qglClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+	qglClearDepth(1.0f);
+	if(glConfig.stencilBits > 0) {
+		qglStencilMask(~0U);
+		qglClearStencil(0);
+		mask |= GL_STENCIL_BUFFER_BIT;
+	}
+	qglClear(mask);
+	GL_BindFramebuffer(GL_FRAMEBUFFER_EXT, 0);
+}
+
+static qboolean fbo_create_resources(void) {
 	GLenum code = 0;
+	GLenum depthAttachment = glConfig.stencilBits > 0 ? GL_DEPTH_STENCIL_ATTACHMENT : GL_DEPTH_ATTACHMENT_EXT;
 	int maxRenderbufferSize = 0;
+	int width = glConfig.vidWidth, height = glConfig.vidHeight;
 
-	if(!r_framebuffer->integer) return;
-
-	// stereo rendering currently not supported
-	if(glConfig.stereoEnabled || r_anaglyphMode->integer) return;
+	// The gamma shaders use GLSL 1.20, even on the ARB framebuffer path.
+	if(!QGL_VERSION_ATLEAST(2, 1)) {
+		Com_Printf("fbo_init requires OpenGL 2.1 or later\n");
+		return qfalse; }
 
 	if(!QGL_VERSION_ATLEAST(3, 0) && !SDL_GL_ExtensionSupported("GL_ARB_framebuffer_object")) {
 		Com_Printf("fbo_init failed due to missing GL_ARB_framebuffer_object\n");
-		return; }
+		return qfalse; }
 
-	fbo_gls_init();
+	if(!fbo_gls_init()) return qfalse;
 
 	qglGetIntegerv(GL_MAX_RENDERBUFFER_SIZE_EXT, &maxRenderbufferSize);
 	if(glConfig.vidWidth > maxRenderbufferSize || glConfig.vidHeight > maxRenderbufferSize) {
 		Com_Printf("fbo_init failed to verify renderbuffer max size\n");
-		return; }
+		return qfalse; }
 
 	fbo_state.gamma_program = glsl_create_gamma_program();
 	if(!fbo_state.gamma_program) {
 		Com_Printf("fbo_init failed to create gamma program\n");
-		return; }
+		return qfalse; }
 	fbo_state.texture_uniform = qglGetUniformLocation(fbo_state.gamma_program, "renderedTexture");
 	if(fbo_state.texture_uniform < 0) {
 		fbo_state.texture_uniform = 0;
 		Com_Printf("fbo_init failed to create texture uniform\n");
-		return; }
+		return qfalse; }
 	fbo_state.gamma_uniform = qglGetUniformLocation(fbo_state.gamma_program, "gamma");
 
 	fbo_state.quad_vertexbuffer = create_quad_vertexbuffer();
 	if(!fbo_state.quad_vertexbuffer) {
 		Com_Printf("fbo_init failed to create quad vertexbuffer\n");
-		return; }
+		return qfalse; }
 
 	// Based on FBO_Create
 	qglGenFramebuffers(1, &fbo_state.draw_framebuffer);
 	if(!fbo_state.draw_framebuffer) {
 		Com_Printf("fbo_init failed to create draw framebuffer\n");
-		return; }
+		return qfalse; }
 
 	fbo_state.render_texture = create_render_texture();
+	if(!fbo_state.render_texture) {
+		Com_Printf("fbo_init failed to create render texture\n");
+		return qfalse; }
+	if(!fbo_check_errors("allocating framebuffer texture")) return qfalse;
 
+	qglGenRenderbuffers(1, &fbo_state.draw_renderbuffer_depth);
+	if(!fbo_state.draw_renderbuffer_depth) {
+		Com_Printf("fbo_init failed to create depth renderbuffer\n");
+		return qfalse; }
 	if(r_ext_multisample->integer) {
 		qglGenRenderbuffers(1, &fbo_state.draw_renderbuffer_color);
-		qglNamedRenderbufferStorageMultisampleEXT(fbo_state.draw_renderbuffer_color, r_ext_multisample->integer,
-				GL_RGBA8, glConfig.vidWidth, glConfig.vidHeight);
-		qglNamedFramebufferRenderbufferEXT(fbo_state.draw_framebuffer, GL_COLOR_ATTACHMENT0_EXT, GL_RENDERBUFFER_EXT, fbo_state.draw_renderbuffer_color);
-
-		qglGenRenderbuffers(1, &fbo_state.draw_renderbuffer_depth);
-		qglNamedRenderbufferStorageMultisampleEXT(fbo_state.draw_renderbuffer_depth, r_ext_multisample->integer,
-				GL_DEPTH_COMPONENT24_ARB, glConfig.vidWidth, glConfig.vidHeight);
-		qglNamedFramebufferRenderbufferEXT(fbo_state.draw_framebuffer, GL_DEPTH_ATTACHMENT_EXT, GL_RENDERBUFFER_EXT, fbo_state.draw_renderbuffer_depth);
-
 		qglGenFramebuffers(1, &fbo_state.resolve_framebuffer);
-
 		qglGenRenderbuffers(1, &fbo_state.resolve_renderbuffer_depth);
-		qglNamedRenderbufferStorageEXT(fbo_state.resolve_renderbuffer_depth, GL_DEPTH_COMPONENT24_ARB, glConfig.vidWidth, glConfig.vidHeight);
-		qglNamedFramebufferRenderbufferEXT(fbo_state.resolve_framebuffer, GL_DEPTH_ATTACHMENT_EXT, GL_RENDERBUFFER_EXT, fbo_state.resolve_renderbuffer_depth);
+		if(!fbo_state.draw_renderbuffer_color || !fbo_state.resolve_framebuffer || !fbo_state.resolve_renderbuffer_depth) {
+			Com_Printf("fbo_init failed to create multisample buffers\n");
+			return qfalse; }
+	}
 
+	if(!fbo_allocate_renderbuffers(width, height)) return qfalse;
+	qglNamedFramebufferRenderbufferEXT(fbo_state.draw_framebuffer, depthAttachment, GL_RENDERBUFFER_EXT, fbo_state.draw_renderbuffer_depth);
+	if(r_ext_multisample->integer) {
+		qglNamedFramebufferRenderbufferEXT(fbo_state.draw_framebuffer, GL_COLOR_ATTACHMENT0_EXT, GL_RENDERBUFFER_EXT, fbo_state.draw_renderbuffer_color);
+		qglNamedFramebufferRenderbufferEXT(fbo_state.resolve_framebuffer, depthAttachment, GL_RENDERBUFFER_EXT, fbo_state.resolve_renderbuffer_depth);
 		attach_render_texture_to_fbo(fbo_state.resolve_framebuffer, fbo_state.render_texture); }
 	else {
-		qglGenRenderbuffers(1, &fbo_state.draw_renderbuffer_depth);
-		qglNamedRenderbufferStorageEXT(fbo_state.draw_renderbuffer_depth, GL_DEPTH_COMPONENT24_ARB, glConfig.vidWidth, glConfig.vidHeight);
-		qglNamedFramebufferRenderbufferEXT(fbo_state.draw_framebuffer, GL_DEPTH_ATTACHMENT_EXT, GL_RENDERBUFFER_EXT, fbo_state.draw_renderbuffer_depth);
-
 		attach_render_texture_to_fbo(fbo_state.draw_framebuffer, fbo_state.render_texture); }
 
 	// Based on R_CheckFBO
 	code = qglCheckNamedFramebufferStatusEXT(fbo_state.draw_framebuffer, GL_FRAMEBUFFER_EXT);
 	if(code != GL_FRAMEBUFFER_COMPLETE_EXT) {
 		Com_Printf("fbo_init failed due to draw framebuffer status code 0x%X\n", code);
-		return; }
+		return qfalse; }
 	if(r_ext_multisample->integer) {
 		code = qglCheckNamedFramebufferStatusEXT(fbo_state.resolve_framebuffer, GL_FRAMEBUFFER_EXT);
 		if(code != GL_FRAMEBUFFER_COMPLETE_EXT) {
 			Com_Printf("fbo_init failed due to resolve framebuffer status code 0x%X\n", code);
-			return; } }
+			return qfalse; } }
 
-	// clear render buffer
-	GL_BindFramebuffer(GL_FRAMEBUFFER_EXT, fbo_state.draw_framebuffer);
-	qglClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
+	fbo_clear_storage(width, height);
+	return qtrue;
+}
 
-	GL_BindFramebuffer(GL_FRAMEBUFFER_EXT, 0);
+static qboolean fbo_try_init(void) {
+	qboolean created;
+
+	// Earlier errors are diagnostic only, except for OOM.
+	fbo_check_errors("before initialization");
+	if(fbo_outOfMemory) return qfalse;
+	created = fbo_create_resources();
+	return fbo_check_errors("during initialization") && created;
+}
+
+static void fbo_init(void) {
+	qboolean success;
+
+	// Stereo rendering is currently unsupported.
+	if(!r_framebuffer->integer || glConfig.stereoEnabled || r_anaglyphMode->integer) return;
+
+	success = fbo_try_init();
+	if(!success) {
+		framebuffer_shutdown();
+		return;
+	}
+
 	tr.framebuffer_active = qtrue;
-	ri.Cvar_Set( "r_framebufferAnaglyphUnsupported", "1" ); }
+	ri.Cvar_Set( "r_framebufferAnaglyphUnsupported", "1" );
+}
 
 void framebuffer_init(void) {
-	framebuffer_init2();
-	if(!tr.framebuffer_active) framebuffer_shutdown(); }
+	fbo_outOfMemory = qfalse;
+	fbo_init();
+	if(fbo_outOfMemory) {
+		ri.Printf(PRINT_WARNING, "GL_OUT_OF_MEMORY during framebuffer initialization. Disabling framebuffer gamma.\n");
+	}
+}
 
 /* ******************************************************************************** */
 // Rendering
@@ -418,6 +556,7 @@ static void glsl_render(void) {
 
 	GL_Cull( CT_TWO_SIDED );
 	GL_State(GLS_DEPTHTEST_DISABLE);
+	qglDisable(GL_CLIP_PLANE0);
 
 	qglUseProgram(fbo_state.gamma_program);
 
@@ -446,29 +585,90 @@ static void glsl_render(void) {
 	qglBindBuffer(GL_ARRAY_BUFFER, 0);
 	qglDisableVertexAttribArray(0);
 
-	qglBindTexture(GL_TEXTURE_2D, 0);
+	bind_render_texture(0);
 	qglUseProgram(0);
 
 	GL_Cull( CT_FRONT_SIDED ); }
 
+void framebuffer_begin_frame(void) {
+	if(!tr.framebuffer_active) return;
+
+	// Preserve the previous frame's color wherever this frame draws nothing.
+	framebuffer_bind();
+	qglScissor(0, 0, glConfig.vidWidth, glConfig.vidHeight);
+	qglColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+
+	// Overdraw also counts pixels outside the scissored 3D views and on UI-only frames.
+	if(r_measureOverdraw->integer) {
+		qglClear(GL_STENCIL_BUFFER_BIT);
+	}
+}
+
+static void fbo_resolve(GLbitfield mask) {
+	GL_BindFramebuffer(GL_READ_FRAMEBUFFER_EXT, fbo_state.draw_framebuffer);
+	GL_BindFramebuffer(GL_DRAW_FRAMEBUFFER_EXT, fbo_state.resolve_framebuffer);
+	qglBlitFramebuffer(0, 0, glConfig.vidWidth, glConfig.vidHeight,
+			0, 0, glConfig.vidWidth, glConfig.vidHeight, mask, GL_NEAREST);
+}
+
 void framebuffer_render(void) {
 	if(tr.framebuffer_active) {
+		// The scissor test is always enabled and may still hold a sub-window
+		// 3D view rect. It affects framebuffer blits as well as drawing, so reset
+		// it before the multisample resolve and the full-screen presentation.
+		qglScissor(0,0,glConfig.vidWidth,glConfig.vidHeight);
+
 		if(r_ext_multisample->integer) {
-			GL_BindFramebuffer(GL_READ_FRAMEBUFFER_EXT, fbo_state.draw_framebuffer);
-			GL_BindFramebuffer(GL_DRAW_FRAMEBUFFER_EXT, fbo_state.resolve_framebuffer);
-			qglBlitFramebuffer(0, 0, glConfig.vidWidth, glConfig.vidHeight,
-								  0, 0, glConfig.vidWidth, glConfig.vidHeight,
-								  GL_COLOR_BUFFER_BIT, GL_NEAREST); }
-		glsl_render(); } }
+			fbo_resolve(GL_COLOR_BUFFER_BIT); }
+		glsl_render();
+	}
+}
+
+void framebuffer_read_pixels(int x, int y, int width, int height, byte *pixels) {
+	GLuint savedDraw = glDsaState.drawFramebuffer;
+	GLuint savedRead = glDsaState.readFramebuffer;
+	GLint drawBuffer, readBuffer;
+
+	if(!tr.framebuffer_active) {
+		qglReadPixels(x, y, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels);
+		return;
+	}
+
+	// Finish pending 2D work on the scene before resolving MSAA and applying
+	// gamma. Redraw without swapping because the window back buffer may have
+	// been discarded by the previous swap. The scene itself stays uncorrected.
+	if(tess.numIndexes) {
+		framebuffer_bind();
+		RB_EndSurface();
+	}
+	framebuffer_render();
+	qglGetIntegerv(GL_READ_BUFFER, &readBuffer);
+	qglGetIntegerv(GL_DRAW_BUFFER, &drawBuffer);
+	qglReadBuffer(drawBuffer);
+	qglReadPixels(x, y, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels);
+	qglReadBuffer(readBuffer);
+
+	GL_BindFramebuffer(GL_DRAW_FRAMEBUFFER_EXT, savedDraw);
+	GL_BindFramebuffer(GL_READ_FRAMEBUFFER_EXT, savedRead);
+	backEnd.projection2D = qfalse;
+}
+
+void framebuffer_read_stencil(byte *pixels) {
+	if(tr.framebuffer_active && r_ext_multisample->integer) {
+		// The last view's scissor must not clip the full-frame overdraw measurement.
+		qglDisable(GL_SCISSOR_TEST);
+		fbo_resolve(GL_STENCIL_BUFFER_BIT);
+		qglEnable(GL_SCISSOR_TEST);
+		GL_BindFramebuffer(GL_READ_FRAMEBUFFER_EXT, fbo_state.resolve_framebuffer);
+	}
+	qglReadPixels(0, 0, glConfig.vidWidth, glConfig.vidHeight, GL_STENCIL_INDEX, GL_UNSIGNED_BYTE, pixels);
+	framebuffer_bind();
+}
 
 void framebuffer_setup_depth_test(void) {
 	// used for flares
 	if(tr.framebuffer_active && r_ext_multisample->integer) {
-		GL_BindFramebuffer(GL_READ_FRAMEBUFFER_EXT, fbo_state.draw_framebuffer);
-		GL_BindFramebuffer(GL_DRAW_FRAMEBUFFER_EXT, fbo_state.resolve_framebuffer);
-		qglBlitFramebuffer(0, 0, glConfig.vidWidth, glConfig.vidHeight,
-								0, 0, glConfig.vidWidth, glConfig.vidHeight,
-								GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+		fbo_resolve(GL_DEPTH_BUFFER_BIT);
 		GL_BindFramebuffer(GL_READ_FRAMEBUFFER_EXT, fbo_state.resolve_framebuffer);
 	}
 }

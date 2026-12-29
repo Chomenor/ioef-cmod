@@ -960,6 +960,28 @@ qboolean R_MirrorViewBySurface (drawSurf_t *drawSurf, int entityNum) {
 		return qfalse;
 	}
 
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
+	if ( tr.framebuffer_active ) {
+		qboolean offscreen;
+
+		// Finish any pending 2D batch before the visibility test reuses tess.
+		if ( backEnd.projection2D && tess.numIndexes ) {
+			framebuffer_bind();
+			RB_EndSurface();
+		}
+
+		offscreen = SurfIsOffscreen( drawSurf, clipDest );
+		// Discard test geometry even for rejected portals so captures queued
+		// before RC_DRAW_BUFFER cannot draw it into the previous frame.
+		tess.numIndexes = 0;
+		tess.numVertexes = 0;
+		tess.shader = NULL;
+
+		if ( offscreen ) {
+			return qfalse;
+		}
+	} else
+#endif
 	// trivially reject portal/mirror
 	if ( SurfIsOffscreen( drawSurf, clipDest ) ) {
 		return qfalse;

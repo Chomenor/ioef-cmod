@@ -424,7 +424,11 @@ byte *RB_ReadPixels(int x, int y, int width, int height, size_t *offset, int *pa
 	buffer = ri.Hunk_AllocateTempMemory(padwidth * height + *offset + packAlign - 1);
 	
 	bufstart = PADP((intptr_t) buffer + *offset, packAlign);
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
+	framebuffer_read_pixels(x, y, width, height, bufstart);
+#else
 	qglReadPixels(x, y, width, height, GL_RGB, GL_UNSIGNED_BYTE, bufstart);
+#endif
 	
 	*offset = bufstart - buffer;
 	*padlen = padwidth - linelen;
@@ -823,8 +827,12 @@ const void *RB_TakeVideoFrameCmd( const void *data )
 
 	cBuf = PADP(cmd->captureBuffer, packAlign);
 		
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
+	framebuffer_read_pixels(0, 0, cmd->width, cmd->height, cBuf);
+#else
 	qglReadPixels(0, 0, cmd->width, cmd->height, GL_RGB,
 		GL_UNSIGNED_BYTE, cBuf);
+#endif
 
 	memcount = padwidth * cmd->height;
 
@@ -1450,6 +1458,12 @@ void RE_Shutdown( qboolean destroyWindow ) {
 #endif
 		R_DeleteTextures();
 	}
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
+	else {
+		// Release framebuffer resources if registration was interrupted.
+		framebuffer_shutdown();
+	}
+#endif
 
 	R_DoneFreeType();
 
