@@ -32,3 +32,9 @@ void Stef_BrightnessInit( void );
 void Stef_BrightnessOnDestroyWindow( void );
 void Stef_BrightnessUpdateGamma( void );
 #endif
+
+#if defined( CMOD_GL1_SHADER_OVERBRIGHT ) && defined( RENDERER_GL1 )
+void RB_SetGL2D( void );
+float Stef_GL1ShaderOverbrightFactor( void );
+void RB_ShaderOverbright( void );
+#endif

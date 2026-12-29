@@ -157,6 +157,14 @@
 // AI USE: Fixes and tweaks (30%)
 #define CMOD_GL1_FRAMEBUFFER_GAMMA
 
+// [FEATURE] Support fixed-function GL1 overbright as a fallback when framebuffer and hardware
+// gamma are unavailable. Not graphically equivalent due to the lack of gamma support, but still
+// better than no overbright at all in case the standard approaches fail on some platform.
+// AI USE: AI integration based on OpenArena
+#if defined( ENABLE_AI_FEATURES )
+#define CMOD_GL1_SHADER_OVERBRIGHT
+#endif
+
 /* ******************************************************************************** */
 // Graphics
 /* ******************************************************************************** */
@@ -600,7 +608,8 @@
 /* ******************************************************************************** */
 
 #if defined( CMOD_MAP_BRIGHTNESS_SETTINGS ) || defined( CMOD_EXTERNAL_LIGHTMAP_PROCESSING ) \
-		|| defined( CMOD_MAP_AUTO_ADJUST ) || defined ( CMOD_GL1_FRAMEBUFFER_GAMMA ) || defined( CMOD_FASTSKY_COLOR )
+		|| defined( CMOD_MAP_AUTO_ADJUST ) || defined ( CMOD_GL1_FRAMEBUFFER_GAMMA ) || defined( CMOD_FASTSKY_COLOR ) \
+		|| defined( CMOD_GL1_SHADER_OVERBRIGHT )
 #define CMOD_BRIGHTNESS_CORE
 #endif
 

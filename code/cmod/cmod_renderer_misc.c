@@ -279,6 +279,17 @@ void Stef_BrightnessInit( void ) {
 				}
 			}
 		#endif
+
+		#if defined( RENDERER_GL1 ) && defined( CMOD_GL1_SHADER_OVERBRIGHT )
+			if ( bright_cfg.gammaMode == GAMMA_FALLBACK &&
+					bright_cfg.overbrightMode == OVERBRIGHT_DISABLED ) {
+				bright_cfg.overbrightMode = OVERBRIGHT_SHADER;
+				// The fullscreen blend can at most double the destination color.
+				if ( tr.overbrightFactor > 2.0f ) {
+					tr.overbrightFactor = 2.0f;
+				}
+			}
+		#endif
 	}
 
 	#ifdef HARDWARE_GAMMA_SUPPORT
@@ -295,6 +306,19 @@ void Stef_BrightnessInit( void ) {
 	tr.identityLightByte = 255 * tr.identityLight;
 	UpdateSGamma();
 }
+
+#if defined( RENDERER_GL1 ) && defined( CMOD_GL1_SHADER_OVERBRIGHT )
+/*
+=================
+Stef_GL1ShaderOverbrightFactor
+
+Presentation depends on the overbright mode, independently of the gamma mode.
+=================
+*/
+float Stef_GL1ShaderOverbrightFactor( void ) {
+	return bright_cfg.overbrightMode == OVERBRIGHT_SHADER ? tr.overbrightFactor : 1.0f;
+}
+#endif
 
 /*
 =================
@@ -338,6 +362,12 @@ Called from GfxInfo_f, which is called at renderer startup, and by gfxinfo comma
 =================
 */
 void Stef_BrightnessPrintInfo( void ) {
+#if defined( RENDERER_GL1 ) && defined( CMOD_GL1_SHADER_OVERBRIGHT )
+	if ( bright_cfg.overbrightMode == OVERBRIGHT_SHADER ) {
+		ri.Printf( PRINT_ALL, "GAMMA: %s w/ %g fullscreen blend overbright factor\n",
+				bright_cfg.gammaMode == GAMMA_HARDWARE ? "hardware" : "software", tr.overbrightFactor );
+	} else
+#endif
 	if ( bright_cfg.gammaMode == GAMMA_FRAMEBUFFER ) {
 		ri.Printf( PRINT_ALL, "GAMMA: framebuffer w/ %g overbright factor\n", tr.overbrightFactor );
 	} else if ( bright_cfg.gammaMode == GAMMA_HARDWARE ) {
@@ -346,6 +376,74 @@ void Stef_BrightnessPrintInfo( void ) {
 		ri.Printf( PRINT_ALL, "GAMMA: software\n" );
 	}
 }
+
+#if defined( RENDERER_GL1 ) && defined( CMOD_GL1_SHADER_OVERBRIGHT )
+/*
+=============
+RB_ShaderOverbright
+
+Based on OpenArena's R_BrightItUp / R_BrightScreen fixed-function blend.
+With source RGB = factor - 1, DST_COLOR / ONE gives destination * factor.
+Called once at presentation, after all scene and 2D drawing has finished.
+=============
+*/
+void RB_ShaderOverbright( void ) {
+	float factor = Stef_GL1ShaderOverbrightFactor();
+	float color;
+	GLint drawBuffer;
+	GLboolean rgba[4], stencil, texture2D;
+
+	if ( factor <= 1.0f ) {
+		return;
+	}
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
+	// fbo_test can enable framebuffer presentation after brightness selection.
+	if ( tr.framebuffer_active ) {
+		return;
+	}
+#endif
+
+	qglGetBooleanv( GL_COLOR_WRITEMASK, rgba );
+	qglGetBooleanv( GL_STENCIL_TEST, &stencil );
+	qglGetIntegerv( GL_DRAW_BUFFER, &drawBuffer );
+
+	RB_SetGL2D();
+	GL_Cull( CT_TWO_SIDED );
+	GL_State( GLS_DEPTHTEST_DISABLE | GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ONE );
+	GL_SelectTexture( 0 );
+	qglGetBooleanv( GL_TEXTURE_2D, &texture2D );
+	qglDisable( GL_TEXTURE_2D );
+	qglDisable( GL_STENCIL_TEST );
+
+	// Anaglyph leaves the last eye's color mask active. Process all RGB channels
+	// together and preserve alpha. GL_BACK blends each stereo back buffer separately.
+	qglColorMask( GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE );
+	if ( glConfig.stereoEnabled ) {
+		qglDrawBuffer( GL_BACK );
+	}
+
+	color = factor - 1.0f;
+	qglColor4f( color, color, color, 1.0f );
+	qglBegin( GL_QUADS );
+	qglVertex2f( 0, 0 );
+	qglVertex2f( glConfig.vidWidth, 0 );
+	qglVertex2f( glConfig.vidWidth, glConfig.vidHeight );
+	qglVertex2f( 0, glConfig.vidHeight );
+	qglEnd();
+
+	qglColor4f( 1, 1, 1, 1 );
+	qglColorMask( rgba[0], rgba[1], rgba[2], rgba[3] );
+	if ( glConfig.stereoEnabled ) {
+		qglDrawBuffer( drawBuffer );
+	}
+	if ( texture2D ) {
+		qglEnable( GL_TEXTURE_2D );
+	}
+	if ( stencil ) {
+		qglEnable( GL_STENCIL_TEST );
+	}
+}
+#endif
 
 #endif	// CMOD_BRIGHTNESS_CORE
 

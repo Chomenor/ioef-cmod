@@ -1144,6 +1144,10 @@ const void	*RB_SwapBuffers( const void *data ) {
 	}
 
 
+#ifdef CMOD_GL1_SHADER_OVERBRIGHT
+	RB_ShaderOverbright();
+#endif
+
 	if ( !glState.finishCalled ) {
 		qglFinish();
 	}
