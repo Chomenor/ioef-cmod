@@ -165,6 +165,12 @@
 #define CMOD_GL1_SHADER_OVERBRIGHT
 #endif
 
+// [FEATURE] Support framebuffer gamma in GL2 renderer
+// AI USE: AI generated (90%+).
+#if defined( ENABLE_AI_FEATURES )
+#define CMOD_GL2_FRAMEBUFFER_GAMMA
+#endif
+
 /* ******************************************************************************** */
 // Graphics
 /* ******************************************************************************** */
@@ -609,7 +615,7 @@
 
 #if defined( CMOD_MAP_BRIGHTNESS_SETTINGS ) || defined( CMOD_EXTERNAL_LIGHTMAP_PROCESSING ) \
 		|| defined( CMOD_MAP_AUTO_ADJUST ) || defined ( CMOD_GL1_FRAMEBUFFER_GAMMA ) || defined( CMOD_FASTSKY_COLOR ) \
-		|| defined( CMOD_GL1_SHADER_OVERBRIGHT )
+		|| defined( CMOD_GL1_SHADER_OVERBRIGHT ) || defined( CMOD_GL2_FRAMEBUFFER_GAMMA )
 #define CMOD_BRIGHTNESS_CORE
 #endif
 

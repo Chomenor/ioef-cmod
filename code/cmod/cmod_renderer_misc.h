@@ -38,3 +38,14 @@ void RB_SetGL2D( void );
 float Stef_GL1ShaderOverbrightFactor( void );
 void RB_ShaderOverbright( void );
 #endif
+
+#if defined( CMOD_GL2_FRAMEBUFFER_GAMMA ) && defined( RENDERER_GL2 )
+qboolean Stef_GL2GammaInit( void );
+qboolean Stef_GL2GammaActive( void );
+qboolean Stef_GL2GammaOnly( void );
+qboolean Stef_GL2GammaPresent( void );
+void Stef_GL2GammaBeginRead( void );
+void Stef_GL2GammaEndRead( void );
+void Stef_GL2GammaShutdown( void );
+void Stef_GL2ResolveViewDepth( void );
+#endif

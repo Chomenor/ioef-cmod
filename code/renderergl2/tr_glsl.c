@@ -1585,6 +1585,11 @@ void GLSL_ShutdownGPUShaders(void)
 
 	ri.Printf(PRINT_ALL, "------- GLSL_ShutdownGPUShaders -------\n");
 
+#ifdef CMOD_GL2_FRAMEBUFFER_GAMMA
+	// R_ShutdownVaos already deleted the VAOs and their attribute state.
+	// Disabling attributes with VAO 0 bound is invalid in core GL.
+	if (!glRefConfig.vertexArrayObject)
+#endif
 	for (i = 0; i < ATTR_INDEX_COUNT && i < glRefConfig.maxVertexAttribs; i++)
 		qglDisableVertexAttribArray(i);
 

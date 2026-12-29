@@ -2195,7 +2195,11 @@ void R_ClearFlares( void );
 
 void RB_AddFlare( void *surface, int fogNum, vec3_t point, vec3_t color, vec3_t normal );
 void RB_AddDlightFlares( void );
+#ifdef CMOD_GL2_FRAMEBUFFER_GAMMA
+void RB_RenderFlares( qboolean depthResolved );
+#else
 void RB_RenderFlares (void);
+#endif
 
 /*
 ============================================================

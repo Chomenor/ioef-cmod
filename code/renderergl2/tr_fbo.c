@@ -264,6 +264,10 @@ void FBO_Init(void)
 
 	R_IssuePendingRenderCommands();
 
+#ifdef CMOD_GL2_FRAMEBUFFER_GAMMA
+	// The gamma module owns its early main/resolve targets; these lists own the rest.
+	if ( !Stef_GL2GammaActive() ) {
+#endif
 	hdrFormat = GL_RGBA8;
 	if (r_hdr->integer && glRefConfig.textureFloat)
 		hdrFormat = GL_RGBA16F_ARB;
@@ -302,6 +306,9 @@ void FBO_Init(void)
 		R_CheckFBO(tr.renderFbo);
 	}
 
+#ifdef CMOD_GL2_FRAMEBUFFER_GAMMA
+	}
+#endif
 	// clear render buffer
 	// this fixes the corrupt screen bug with r_hdr 1 on older hardware
 	if (tr.renderFbo)

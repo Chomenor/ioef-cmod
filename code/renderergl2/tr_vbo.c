@@ -395,8 +395,13 @@ void R_BindNullVao(void)
 		{
 			qglBindVertexArray(0);
 
+#ifdef CMOD_GL2_FRAMEBUFFER_GAMMA
+			// VAO 0 cannot be modified in core GL. R_BindVao restores the
+			// element-buffer binding on Intel after binding a real VAO.
+#else
 			// why you no save GL_ELEMENT_ARRAY_BUFFER binding, Intel?
 			if (1) qglBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+#endif
 		}
 		else
 		{

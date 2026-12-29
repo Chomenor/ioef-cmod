@@ -76,6 +76,7 @@ list(APPEND SERVER_BINARY_SOURCES ${ELITEFORCE_COMMON_SOURCES})
 list(APPEND RENDERER_GL1_BINARY_SOURCES "${SOURCE_DIR}/cmod/cmod_fbo.c")
 list(APPEND RENDERER_GL1_BINARY_SOURCES "${SOURCE_DIR}/cmod/cmod_renderer_misc.c")
 list(APPEND RENDERER_GL2_BINARY_SOURCES "${SOURCE_DIR}/cmod/cmod_renderer_misc.c")
+list(APPEND RENDERER_GL2_BINARY_SOURCES "${SOURCE_DIR}/cmod/gl2_gamma.c")
 
 function(set_forced_include_global HEADER_PATH)
     # Convert relative path to absolute path if needed

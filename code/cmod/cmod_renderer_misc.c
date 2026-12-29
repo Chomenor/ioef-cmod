@@ -137,6 +137,9 @@ IsFramebufferGammaSupported
 =================
 */
 static qboolean IsFramebufferGammaSupported( void ) {
+	#if defined( RENDERER_GL2 ) && defined( CMOD_GL2_FRAMEBUFFER_GAMMA )
+		return Stef_GL2GammaActive();
+	#endif
 	#if defined( RENDERER_GL1 ) && defined( CMOD_GL1_FRAMEBUFFER_GAMMA )
 		return tr.framebuffer_active;
 	#endif
@@ -259,6 +262,9 @@ void Stef_BrightnessInit( void ) {
 		#if defined( RENDERER_GL1) && defined( CMOD_GL1_FRAMEBUFFER_GAMMA )
 			// Uses tr.overbrightFactor
 			framebuffer_init();
+		#endif
+		#if defined( RENDERER_GL2 ) && defined( CMOD_GL2_FRAMEBUFFER_GAMMA )
+			Stef_GL2GammaInit();
 		#endif
 
 		if ( IsFramebufferGammaSupported() ) {

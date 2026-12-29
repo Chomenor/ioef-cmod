@@ -444,7 +444,11 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 			r_anaglyphMode->modified = qfalse;
 		}
 
+#ifdef CMOD_GL2_FRAMEBUFFER_GAMMA
+		if(r_anaglyphMode->integer && !Stef_GL2GammaActive())
+#else
 		if(r_anaglyphMode->integer)
+#endif
 		{
 			if(r_anaglyphMode->modified)
 			{

@@ -526,7 +526,13 @@ byte *RB_ReadPixels(int x, int y, int width, int height, size_t *offset, int *pa
 	buffer = ri.Hunk_AllocateTempMemory(padwidth * height + *offset + packAlign - 1);
 
 	bufstart = PADP((intptr_t) buffer + *offset, packAlign);
+#ifdef CMOD_GL2_FRAMEBUFFER_GAMMA
+	Stef_GL2GammaBeginRead();
+#endif
 	qglReadPixels(x, y, width, height, format, GL_UNSIGNED_BYTE, bufstart);
+#ifdef CMOD_GL2_FRAMEBUFFER_GAMMA
+	Stef_GL2GammaEndRead();
+#endif
 
 	linelen = width * 3;
 
@@ -988,8 +994,14 @@ const void *RB_TakeVideoFrameCmd( const void *data )
 
 	cBuf = PADP(cmd->captureBuffer, packAlign);
 		
+#ifdef CMOD_GL2_FRAMEBUFFER_GAMMA
+	Stef_GL2GammaBeginRead();
+#endif
 	qglReadPixels(0, 0, cmd->width, cmd->height, format,
 		GL_UNSIGNED_BYTE, cBuf);
+#ifdef CMOD_GL2_FRAMEBUFFER_GAMMA
+	Stef_GL2GammaEndRead();
+#endif
 
 	memcount = padwidth * cmd->height;
 
@@ -1086,6 +1098,10 @@ void GL_SetDefaultState( void )
 		qglBindVertexArray(0);
 
 	qglBindBuffer(GL_ARRAY_BUFFER, 0);
+#ifdef CMOD_GL2_FRAMEBUFFER_GAMMA
+	// Element-buffer binding is VAO state; VAO 0 cannot be modified in core GL.
+	if (!glRefConfig.vertexArrayObject)
+#endif
 	qglBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
 	glState.currentVao = NULL;
 	glState.vertexAttribsEnabled = 0;
@@ -1750,6 +1766,11 @@ void RE_Shutdown( qboolean destroyWindow ) {
 		R_ShutdownVaos();
 		GLSL_ShutdownGPUShaders();
 	}
+
+#ifdef CMOD_GL2_FRAMEBUFFER_GAMMA
+	// Also release partially initialized gamma resources, before destroying GL.
+	Stef_GL2GammaShutdown();
+#endif
 
 	R_DoneFreeType();
 

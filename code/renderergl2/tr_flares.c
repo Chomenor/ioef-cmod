@@ -278,7 +278,9 @@ void RB_TestFlare( flare_t *f ) {
 	float			fade;
 	float			flareDepth;
 
+#ifndef CMOD_GL2_FRAMEBUFFER_GAMMA
 	FBO_t           *oldFbo;
+#endif
 
 	backEnd.pc.c_flareTests++;
 
@@ -286,21 +288,25 @@ void RB_TestFlare( flare_t *f ) {
 	// don't bother with another sync
 	glState.finishCalled = qfalse;
 
+#ifndef CMOD_GL2_FRAMEBUFFER_GAMMA
 	// if we're doing multisample rendering, read from the correct FBO
 	oldFbo = glState.currentFBO;
 	if (tr.msaaResolveFbo)
 	{
 		FBO_Bind(tr.msaaResolveFbo);
 	}
+#endif
 
 	// read back the z buffer contents
 	qglReadPixels( f->windowX, f->windowY, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &depth );
 
+#ifndef CMOD_GL2_FRAMEBUFFER_GAMMA
 	// if we're doing multisample rendering, switch to the old FBO
 	if (tr.msaaResolveFbo)
 	{
 		FBO_Bind(oldFbo);
 	}
+#endif
 
 	// Project flare origin with the CURRENT view (handles oblique near plane)
 	vec4_t eyePos, clipPos;
@@ -481,11 +487,18 @@ when occluded by something in the main view, and portal flares that should
 extend past the portal edge will be overwritten.
 ==================
 */
+#ifdef CMOD_GL2_FRAMEBUFFER_GAMMA
+void RB_RenderFlares( qboolean depthResolved ) {
+#else
 void RB_RenderFlares (void) {
+#endif
 	flare_t		*f;
 	flare_t		**prev;
 	qboolean	draw;
 	mat4_t    oldmodelview, oldprojection, matrix;
+#ifdef CMOD_GL2_FRAMEBUFFER_GAMMA
+	FBO_t *viewFbo = glState.currentFBO;
+#endif
 
 	if ( !r_flares->integer ) {
 		return;
@@ -528,6 +541,16 @@ void RB_RenderFlares (void) {
 		f->drawIntensity = 0;
 		if ( f->frameSceneNum == backEnd.viewParms.frameSceneNum
 			&& f->inPortal == backEnd.viewParms.isPortal ) {
+#ifdef CMOD_GL2_FRAMEBUFFER_GAMMA
+			// Switch once, on the first test for this MSAA view. Other targets
+			// (e.g. cubemap faces) already have their own single-sample depth.
+			if ( tr.msaaResolveFbo && glState.currentFBO == tr.renderFbo ) {
+				if ( !depthResolved ) {
+					Stef_GL2ResolveViewDepth();
+				}
+				FBO_Bind( tr.msaaResolveFbo );
+			}
+#endif
 			RB_TestFlare( f );
 			if ( f->drawIntensity ) {
 				draw = qtrue;
@@ -543,6 +566,11 @@ void RB_RenderFlares (void) {
 		prev = &f->next;
 	}
 
+#ifdef CMOD_GL2_FRAMEBUFFER_GAMMA
+	if ( glState.currentFBO != viewFbo ) {
+		FBO_Bind( viewFbo );
+	}
+#endif
 	if ( !draw ) {
 		return;		// none visible
 	}

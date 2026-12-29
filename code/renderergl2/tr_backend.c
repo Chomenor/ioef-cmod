@@ -1170,6 +1170,9 @@ const void	*RB_DrawSurfs( const void *data ) {
 
 	if (!isShadowView)
 	{
+#ifdef CMOD_GL2_FRAMEBUFFER_GAMMA
+		qboolean depthResolved = qfalse;
+#endif
 		RB_RenderDrawSurfList( cmd->drawSurfs, cmd->numDrawSurfs );
 
 		if (r_drawSun->integer)
@@ -1180,6 +1183,13 @@ const void	*RB_DrawSurfs( const void *data ) {
 		if (glRefConfig.framebufferObject && r_drawSunRays->integer)
 		{
 			FBO_t *oldFbo = glState.currentFBO;
+#ifdef CMOD_GL2_FRAMEBUFFER_GAMMA
+			// The sun mask shares the resolve depth texture with flare tests.
+			if ( backEnd.skyRenderedThisView && tr.msaaResolveFbo && oldFbo == tr.renderFbo ) {
+				Stef_GL2ResolveViewDepth();
+				depthResolved = qtrue;
+			}
+#endif
 			FBO_Bind(tr.sunRaysFbo);
 			
 			qglClearColor( 0.0f, 0.0f, 0.0f, 1.0f );
@@ -1205,7 +1215,11 @@ const void	*RB_DrawSurfs( const void *data ) {
 		RB_ShadowFinish();		
 
 		// add light flares on lights that aren't obscured
+#ifdef CMOD_GL2_FRAMEBUFFER_GAMMA
+		RB_RenderFlares( depthResolved );
+#else
 		RB_RenderFlares();
+#endif
 	}
 
 	if (glRefConfig.framebufferObject && tr.renderCubeFbo && backEnd.viewParms.targetFbo == tr.renderCubeFbo)
@@ -1425,6 +1439,10 @@ RB_PresentToScreen
 */
 static void RB_PresentToScreen(void)
 {
+#ifdef CMOD_GL2_FRAMEBUFFER_GAMMA
+	if ( Stef_GL2GammaPresent() )
+		return;
+#endif
 	if (!glRefConfig.framebufferObject)
 		return;
 
@@ -1487,6 +1505,38 @@ const void	*RB_SwapBuffers( const void *data ) {
 	// we measure overdraw by reading back the stencil buffer and
 	// counting up the number of increments that have happened
 	if ( r_measureOverdraw->integer ) {
+#ifdef CMOD_GL2_FRAMEBUFFER_GAMMA
+		FBO_t *oldFbo = glState.currentFBO;
+		qboolean gammaActive = Stef_GL2GammaActive();
+		GLint packAlign;
+		int x, y, stride;
+		int64_t sum = 0;
+		unsigned char *stencilReadback;
+
+		// Stencil is one byte per pixel, with padding between packed rows.
+		qglGetIntegerv( GL_PACK_ALIGNMENT, &packAlign );
+		stride = PAD( glConfig.vidWidth, packAlign );
+		stencilReadback = ri.Hunk_AllocateTempMemory( stride * glConfig.vidHeight );
+
+		if ( gammaActive ) {
+			// Postprocessing can leave the window bound. Read the scene stencil,
+			// resolving it first because glReadPixels cannot read an MSAA FBO.
+			if ( tr.msaaResolveFbo ) {
+				FBO_FastBlit( tr.renderFbo, NULL, tr.msaaResolveFbo, NULL, GL_STENCIL_BUFFER_BIT, GL_NEAREST );
+				FBO_Bind( tr.msaaResolveFbo );
+			} else {
+				FBO_Bind( tr.renderFbo );
+			}
+		}
+		qglReadPixels( 0, 0, glConfig.vidWidth, glConfig.vidHeight, GL_STENCIL_INDEX, GL_UNSIGNED_BYTE, stencilReadback );
+		if ( gammaActive ) FBO_Bind( oldFbo );
+
+		for ( y = 0; y < glConfig.vidHeight; y++ ) {
+			for ( x = 0; x < glConfig.vidWidth; x++ ) {
+				sum += stencilReadback[y * stride + x];
+			}
+		}
+#else
 		int i;
 		long sum = 0;
 		unsigned char *stencilReadback;
@@ -1497,6 +1547,7 @@ const void	*RB_SwapBuffers( const void *data ) {
 		for ( i = 0; i < glConfig.vidWidth * glConfig.vidHeight; i++ ) {
 			sum += stencilReadback[i];
 		}
+#endif
 
 		backEnd.pc.c_overDraw += sum;
 		ri.Hunk_FreeTempMemory( stencilReadback );
@@ -1613,7 +1664,11 @@ const void *RB_PostProcess(const void *data)
 	srcBox[2] = backEnd.viewParms.viewportWidth;
 	srcBox[3] = backEnd.viewParms.viewportHeight;
 
+#ifdef CMOD_GL2_FRAMEBUFFER_GAMMA
+	if (srcFbo && !Stef_GL2GammaOnly())
+#else
 	if (srcFbo)
+#endif
 	{
 		if (r_hdr->integer && (r_toneMap->integer || r_forceToneMap->integer))
 		{
