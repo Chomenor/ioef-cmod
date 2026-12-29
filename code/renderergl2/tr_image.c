@@ -25,7 +25,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "tr_dsa.h"
 
 static byte			 s_intensitytable[256];
+#ifdef CMOD_BRIGHTNESS_CORE
+unsigned char s_gammatable[256];
+#else
 static unsigned char s_gammatable[256];
+#endif
 
 int		gl_filter_min = GL_LINEAR_MIPMAP_NEAREST;
 int		gl_filter_max = GL_LINEAR;
@@ -33,6 +37,7 @@ int		gl_filter_max = GL_LINEAR;
 #define FILE_HASH_SIZE		1024
 static	image_t*		hashTable[FILE_HASH_SIZE];
 
+#ifndef CMOD_BRIGHTNESS_CORE
 /*
 ** R_GammaCorrect
 */
@@ -43,6 +48,7 @@ void R_GammaCorrect( byte *buffer, int bufSize ) {
 		buffer[i] = s_gammatable[buffer[i]];
 	}
 }
+#endif
 
 typedef struct {
 	char *name;
@@ -3143,8 +3149,10 @@ R_SetColorMappings
 */
 void R_SetColorMappings( void ) {
 	int		i, j;
+#ifndef CMOD_BRIGHTNESS_CORE
 	float	g;
 	int		inf;
+#endif
 #ifdef CMOD_FRACTIONAL_INTENSITY
 	float	intensitySegment = 1.0f;
 
@@ -3160,19 +3168,10 @@ void R_SetColorMappings( void ) {
 	}
 #endif
 
-	// setup the overbright lighting
-#ifdef CMOD_MAP_BRIGHTNESS_SETTINGS
-	tr.overbrightFactor = r_overBrightFactor->value;
-#ifdef CMOD_MAP_AUTO_ADJUST
-	if ( r_autoOverBrightFactorShift->value < 0.0f && tr.overbrightFactor > 1.0f )
-		tr.overbrightFactor = MAX( 1.0f, tr.overbrightFactor + r_autoOverBrightFactorShift->value );
-	if ( r_autoOverBrightFactorShift->value > 0.0f && tr.overbrightFactor < 2.0f )
-		tr.overbrightFactor = MIN( 2.0f, tr.overbrightFactor + r_autoOverBrightFactorShift->value );
-	if ( r_autoOverBrightFactorMax->value > 0.0f && r_autoOverBrightFactorMax->value < tr.overbrightFactor )
-		tr.overbrightFactor = r_autoOverBrightFactorMax->value;
-#endif
-	tr.identityLight = 1.0f / tr.overbrightFactor;
+#ifdef CMOD_BRIGHTNESS_CORE
+	Stef_BrightnessInit();
 #else
+	// setup the overbright lighting
 	tr.overbrightBits = r_overBrightBits->integer;
 
 	// allow 2 overbright bits
@@ -3188,14 +3187,15 @@ void R_SetColorMappings( void ) {
 	}
 
 	tr.identityLight = 1.0f / ( 1 << tr.overbrightBits );
-#endif
 	tr.identityLightByte = 255 * tr.identityLight;
+#endif
 
 
 	if ( r_intensity->value <= 1 ) {
 		ri.Cvar_Set( "r_intensity", "1" );
 	}
 
+#ifndef CMOD_BRIGHTNESS_CORE
 #ifdef CMOD_CVAR_HANDLING
 	// range check handled in cvar system instead
 #else
@@ -3223,6 +3223,7 @@ void R_SetColorMappings( void ) {
 		}
 		s_gammatable[i] = inf;
 	}
+#endif
 
 	for (i=0 ; i<256 ; i++) {
 #ifdef CMOD_FRACTIONAL_INTENSITY
@@ -3241,10 +3242,12 @@ void R_SetColorMappings( void ) {
 		s_intensitytable[i] = j;
 	}
 
+#ifndef CMOD_BRIGHTNESS_CORE
 	if ( glConfig.deviceSupportsGamma )
 	{
 		GLimp_SetGamma( s_gammatable, s_gammatable, s_gammatable );
 	}
+#endif
 }
 
 /*

@@ -74,6 +74,8 @@ set(ELITEFORCE_CLIENT_SOURCES
 list(APPEND CLIENT_BINARY_SOURCES ${ELITEFORCE_COMMON_SOURCES} ${ELITEFORCE_CLIENT_SOURCES})
 list(APPEND SERVER_BINARY_SOURCES ${ELITEFORCE_COMMON_SOURCES})
 list(APPEND RENDERER_GL1_BINARY_SOURCES "${SOURCE_DIR}/cmod/cmod_fbo.c")
+list(APPEND RENDERER_GL1_BINARY_SOURCES "${SOURCE_DIR}/cmod/cmod_renderer_misc.c")
+list(APPEND RENDERER_GL2_BINARY_SOURCES "${SOURCE_DIR}/cmod/cmod_renderer_misc.c")
 
 function(set_forced_include_global HEADER_PATH)
     # Convert relative path to absolute path if needed
@@ -145,3 +147,25 @@ if(ELITEFORCE_SECURITY_HARDENING)
         endif()
     endif()
 endif()
+
+# Set RENDERER_GL1 and RENDERER_GL2 defines so shared code can identify
+# which renderer it is being built into
+function(eliteforce_set_renderer_definitions)
+    if(BUILD_CLIENT)
+        foreach(RENDERER IN ITEMS GL1 GL2)
+            if(BUILD_RENDERER_${RENDERER})
+                if(USE_RENDERER_DLOPEN)
+                    target_compile_definitions(
+                        ${RENDERER_${RENDERER}_BINARY}
+                        PRIVATE RENDERER_${RENDERER})
+                else()
+                    set_property(
+                        SOURCE ${RENDERER_${RENDERER}_BINARY_SOURCES}
+                        APPEND PROPERTY COMPILE_DEFINITIONS
+                        RENDERER_${RENDERER})
+                endif()
+            endif()
+        endforeach()
+    endif()
+endfunction()
+cmake_language(DEFER CALL eliteforce_set_renderer_definitions)

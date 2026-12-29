@@ -1641,7 +1641,7 @@ typedef struct {
 
 	float					identityLight;		// 1.0 / ( 1 << overbrightBits )
 	int						identityLightByte;	// identityLight * 255
-#ifdef CMOD_MAP_BRIGHTNESS_SETTINGS
+#ifdef CMOD_BRIGHTNESS_CORE
 	float					overbrightFactor;
 #else
 	int						overbrightBits;		// r_overbrightBits->integer, but set to 0 if no hw gamma

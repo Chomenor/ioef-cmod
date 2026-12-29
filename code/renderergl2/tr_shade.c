@@ -581,7 +581,7 @@ static void ComputeShaderColors( shaderStage_t *pStage, vec4_t baseColor, vec4_t
 
 	qboolean is2DDraw = backEnd.currentEntity == &backEnd.entity2D;
 
-#ifdef CMOD_MAP_BRIGHTNESS_SETTINGS
+#ifdef CMOD_BRIGHTNESS_CORE
 	float overbright = (isBlend || is2DDraw) ? 1.0f : tr.overbrightFactor;
 #else
 	float overbright = (isBlend || is2DDraw) ? 1.0f : (float)(1 << tr.overbrightBits);

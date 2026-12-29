@@ -132,7 +132,7 @@
 #endif
 
 /* ******************************************************************************** */
-// Graphics
+// Brightness
 /* ******************************************************************************** */
 
 // [FEATURE] Support several new brightness settings (e.g. r_overBrightFactor and r_mapLightingGamma)
@@ -152,10 +152,13 @@
 // [FEATURE] Automatically adjust graphics settings for consistency on certain types of maps
 #define CMOD_MAP_AUTO_ADJUST
 
-// [FEATURE] Support framebuffer-based gamma, which allows r_gamma to work without changing system gamma settings
-#if defined(CMOD_MAP_BRIGHTNESS_SETTINGS)	// required
+// [FEATURE] Support framebuffer-based gamma, which allows r_gamma to work without changing system
+// gamma settings
 #define CMOD_GL1_FRAMEBUFFER_GAMMA
-#endif
+
+/* ******************************************************************************** */
+// Graphics
+/* ******************************************************************************** */
 
 // [FEATURE] Support separate mode setting in windowed/fullscreen mode (r_mode and r_fullscreenMode)
 // Also support directly specifying custom resolutions in r_mode and r_fullscreenMode
@@ -594,6 +597,11 @@
 /* ******************************************************************************** */
 // Setup and implied settings - should not be enabled/disabled directly.
 /* ******************************************************************************** */
+
+#if defined( CMOD_MAP_BRIGHTNESS_SETTINGS ) || defined( CMOD_EXTERNAL_LIGHTMAP_PROCESSING ) \
+		|| defined( CMOD_MAP_AUTO_ADJUST ) || defined ( CMOD_GL1_FRAMEBUFFER_GAMMA ) || defined( CMOD_FASTSKY_COLOR )
+#define CMOD_BRIGHTNESS_CORE
+#endif
 
 #if defined(CMOD_COPYDEBUG_CMD) && defined(_WIN32) && !defined(DEDICATED) && defined(CMOD_SETTINGS) \
 	&& defined(NEW_FILESYSTEM)

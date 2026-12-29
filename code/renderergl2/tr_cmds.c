@@ -400,12 +400,16 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	//
 	// gamma stuff
 	//
+#ifdef CMOD_BRIGHTNESS_CORE
+	Stef_BrightnessUpdateGamma();
+#else
 	if ( r_gamma->modified ) {
 		r_gamma->modified = qfalse;
 
 		R_IssuePendingRenderCommands();
 		R_SetColorMappings();
 	}
+#endif
 
 	// check for errors
 	if ( !r_ignoreGLErrors->integer )

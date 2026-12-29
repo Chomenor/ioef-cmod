@@ -592,6 +592,16 @@ void SCR_UpdateScreen( void ) {
 	{
 		// XXX
 		int in_anaglyphMode = Cvar_VariableIntegerValue("r_anaglyphMode");
+#ifdef CMOD_BRIGHTNESS_CORE
+		if ( in_anaglyphMode && Cvar_VariableIntegerValue( "r_framebufferAnaglyphUnsupported" ) ) {
+			static qboolean warned;
+			if ( !warned ) {
+				Com_Printf( "Anaglyph mode is unavailable while framebuffer gamma is active. Run vid_restart to apply r_anaglyphMode.\n" );
+				warned = qtrue;
+			}
+			in_anaglyphMode = 0;
+		}
+#endif
 		// if running in stereo, we need to draw the frame twice
 		if ( cls.glconfig.stereoEnabled || in_anaglyphMode) {
 			SCR_DrawScreenField( STEREO_LEFT );

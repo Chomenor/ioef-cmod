@@ -1179,15 +1179,8 @@ void GfxInfo_f( void )
 	{
 		ri.Printf( PRINT_ALL, "N/A\n" );
 	}
-#ifdef CMOD_MAP_BRIGHTNESS_SETTINGS
-	if ( glConfig.deviceSupportsGamma )
-	{
-		ri.Printf( PRINT_ALL, "GAMMA: hardware w/ %g overbright factor\n", tr.overbrightFactor );
-	}
-	else
-	{
-		ri.Printf( PRINT_ALL, "GAMMA: software w/ %g overbright factor\n", tr.overbrightFactor );
-	}
+#ifdef CMOD_BRIGHTNESS_CORE
+	Stef_BrightnessPrintInfo();
 #else
 	if ( glConfig.deviceSupportsGamma )
 	{
@@ -1600,6 +1593,10 @@ void R_Init( void ) {
 
 	ri.Printf( PRINT_ALL, "----- R_Init -----\n" );
 
+#ifdef CMOD_COMMON_DEFINES
+	Stef_RendererMiscInit();
+#endif
+
 	// clear all our internal state
 	Com_Memset( &tr, 0, sizeof( tr ) );
 	Com_Memset( &backEnd, 0, sizeof( backEnd ) );
@@ -1758,6 +1755,9 @@ void RE_Shutdown( qboolean destroyWindow ) {
 
 	// shut down platform specific OpenGL stuff
 	if ( destroyWindow ) {
+#ifdef CMOD_BRIGHTNESS_CORE
+		Stef_BrightnessOnDestroyWindow();
+#endif
 		GLimp_Shutdown();
 
 		Com_Memset( &glConfig, 0, sizeof( glConfig ) );
@@ -1769,6 +1769,10 @@ void RE_Shutdown( qboolean destroyWindow ) {
 
 		Com_Memset( &glState, 0, sizeof( glState ) );
 	}
+
+#ifdef CMOD_COMMON_DEFINES
+	Stef_RendererMiscShutdown();
+#endif
 
 	tr.registered = qfalse;
 }

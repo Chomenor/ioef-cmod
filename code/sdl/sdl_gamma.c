@@ -36,13 +36,20 @@ extern SDL_Window *SDL_window;
 GLimp_SetGamma
 =================
 */
+#ifdef CMOD_BRIGHTNESS_CORE
+// Returns qtrue on success.
+qboolean GLimp_SetGamma( unsigned char red[256], unsigned char green[256], unsigned char blue[256] )
+#else
 void GLimp_SetGamma( unsigned char red[256], unsigned char green[256], unsigned char blue[256] )
+#endif
 {
 	Uint16 table[3][256];
 	int i, j;
 
+#ifndef CMOD_BRIGHTNESS_CORE
 	if( !glConfig.deviceSupportsGamma || r_ignorehwgamma->integer > 0 )
 		return;
+#endif
 
 	for (i = 0; i < 256; i++)
 	{
@@ -80,9 +87,12 @@ void GLimp_SetGamma( unsigned char red[256], unsigned char green[256], unsigned 
 	if (SDL_SetWindowGammaRamp(SDL_window, table[0], table[1], table[2]) < 0)
 	{
 		ri.Printf( PRINT_DEVELOPER, "SDL_SetWindowGammaRamp() failed: %s\n", SDL_GetError() );
-#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
-		glConfig.deviceSupportsGamma = qfalse;
+#ifdef CMOD_BRIGHTNESS_CORE
+		return qfalse;
 #endif
 	}
+#ifdef CMOD_BRIGHTNESS_CORE
+	return qtrue;
+#endif
 }
 

@@ -23,7 +23,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "tr_local.h"
 
 static byte			 s_intensitytable[256];
+#ifdef CMOD_BRIGHTNESS_CORE
+unsigned char s_gammatable[256];
+#else
 static unsigned char s_gammatable[256];
+#endif
 
 int		gl_filter_min = GL_LINEAR_MIPMAP_NEAREST;
 int		gl_filter_max = GL_LINEAR;
@@ -31,23 +35,18 @@ int		gl_filter_max = GL_LINEAR;
 #define FILE_HASH_SIZE		1024
 static	image_t*		hashTable[FILE_HASH_SIZE];
 
+#ifndef CMOD_BRIGHTNESS_CORE
 /*
 ** R_GammaCorrect
 */
 void R_GammaCorrect( byte *buffer, int bufSize ) {
 	int i;
 
-#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
-	if ( tr.framebuffer_active ) {
-		// Screenshot/video images should already be gamma corrected by framebuffer.
-		return;
-	}
-#endif
-
 	for ( i = 0; i < bufSize; i++ ) {
 		buffer[i] = s_gammatable[buffer[i]];
 	}
 }
+#endif
 
 typedef struct {
 	char *name;
@@ -1422,9 +1421,9 @@ R_SetColorMappings
 */
 void R_SetColorMappings( void ) {
 	int		i, j;
+#ifndef CMOD_BRIGHTNESS_CORE
 	float	g;
 	int		inf;
-#ifndef CMOD_MAP_BRIGHTNESS_SETTINGS
 	int		shift;
 #endif
 #ifdef CMOD_FRACTIONAL_INTENSITY
@@ -1442,27 +1441,10 @@ void R_SetColorMappings( void ) {
 	}
 #endif
 
-	// setup the overbright lighting
-#ifdef CMOD_MAP_BRIGHTNESS_SETTINGS
-	tr.overbrightFactor = r_overBrightFactor->value;
-
-#ifdef CMOD_MAP_AUTO_ADJUST
-	if ( r_autoOverBrightFactorShift->value < 0.0f && tr.overbrightFactor > 1.0f )
-		tr.overbrightFactor = MAX( 1.0f, tr.overbrightFactor + r_autoOverBrightFactorShift->value );
-	if ( r_autoOverBrightFactorShift->value > 0.0f && tr.overbrightFactor < 2.0f )
-		tr.overbrightFactor = MIN( 2.0f, tr.overbrightFactor + r_autoOverBrightFactorShift->value );
-	if ( r_autoOverBrightFactorMax->value > 0.0f && r_autoOverBrightFactorMax->value < tr.overbrightFactor )
-		tr.overbrightFactor = r_autoOverBrightFactorMax->value;
-#endif
-
-#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
-	if(!tr.framebuffer_active)
-#endif
-	if(!glConfig.deviceSupportsGamma || !glConfig.isFullscreen) {
-		tr.overbrightFactor = 1; }
-
-	tr.identityLight = 1.0f / tr.overbrightFactor;
+#ifdef CMOD_BRIGHTNESS_CORE
+	Stef_BrightnessInit();
 #else
+	// setup the overbright lighting
 	tr.overbrightBits = r_overBrightBits->integer;
 	if ( !glConfig.deviceSupportsGamma ) {
 		tr.overbrightBits = 0;		// need hardware gamma for overbright
@@ -1489,14 +1471,15 @@ void R_SetColorMappings( void ) {
 	}
 
 	tr.identityLight = 1.0f / ( 1 << tr.overbrightBits );
-#endif
 	tr.identityLightByte = 255 * tr.identityLight;
+#endif
 
 
 	if ( r_intensity->value <= 1 ) {
 		ri.Cvar_Set( "r_intensity", "1" );
 	}
 
+#ifndef CMOD_BRIGHTNESS_CORE
 #ifdef CMOD_CVAR_HANDLING
 	// range check handled in cvar system instead
 #else
@@ -1509,21 +1492,15 @@ void R_SetColorMappings( void ) {
 
 	g = r_gamma->value;
 
-#ifndef CMOD_MAP_BRIGHTNESS_SETTINGS
 	shift = tr.overbrightBits;
-#endif
 
 	for ( i = 0; i < 256; i++ ) {
-#ifdef CMOD_MAP_BRIGHTNESS_SETTINGS
-		inf = (g != 1 ? 255 * pow ( i/255.0f, 1.0f / g ) : i) * tr.overbrightFactor + 0.5f;
-#else
 		if ( g == 1 ) {
 			inf = i;
 		} else {
 			inf = 255 * pow ( i/255.0f, 1.0f / g ) + 0.5f;
 		}
 		inf <<= shift;
-#endif
 		if (inf < 0) {
 			inf = 0;
 		}
@@ -1532,6 +1509,7 @@ void R_SetColorMappings( void ) {
 		}
 		s_gammatable[i] = inf;
 	}
+#endif
 
 	for (i=0 ; i<256 ; i++) {
 #ifdef CMOD_FRACTIONAL_INTENSITY
@@ -1550,6 +1528,7 @@ void R_SetColorMappings( void ) {
 		s_intensitytable[i] = j;
 	}
 
+#ifndef CMOD_BRIGHTNESS_CORE
 #ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
 	if(glConfig.deviceSupportsGamma && !tr.framebuffer_active)
 		// GLimp_SetGamma is responsible to set glConfig.deviceSupportsGamma to qfalse if it fails
@@ -1559,6 +1538,7 @@ void R_SetColorMappings( void ) {
 	{
 		GLimp_SetGamma( s_gammatable, s_gammatable, s_gammatable );
 	}
+#endif
 }
 
 /*
@@ -1568,18 +1548,8 @@ R_InitImages
 */
 void	R_InitImages( void ) {
 	Com_Memset(hashTable, 0, sizeof(hashTable));
-#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
-	glConfig.deviceSupportsGamma = (tr.framebuffer_active || !r_ignorehwgamma->integer) ? qtrue : qfalse;
-
-	// First pass, if attempting to load hardware gamma
-	if(glConfig.deviceSupportsGamma && !tr.framebuffer_active) R_SetColorMappings();
-
-	// Second pass, if not using hardware gamma
-	if(!(glConfig.deviceSupportsGamma && !tr.framebuffer_active)) R_SetColorMappings();
-#else
 	// build brightness translation tables
 	R_SetColorMappings();
-#endif
 
 	// create default texture and white texture
 	R_CreateBuiltinImages();

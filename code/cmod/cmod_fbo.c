@@ -28,7 +28,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // Based on opengl-tutorial.org/intermediate-tutorials/tutorial-14-render-to-texture
 // and ioq3 opengl2 renderer
 
-#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
+#if defined( CMOD_GL1_FRAMEBUFFER_GAMMA ) && defined( RENDERER_GL1 )
 #include "../renderergl1/tr_local.h"
 #include "SDL.h"
 
@@ -168,7 +168,8 @@ void framebuffer_shutdown(void) {
 
 	Com_Memset(&fbo_state, 0, sizeof(fbo_state));
 	Com_Memset(&glDsaState, 0, sizeof(glDsaState));
-	tr.framebuffer_active = qfalse; }
+	tr.framebuffer_active = qfalse;
+	ri.Cvar_Set( "r_framebufferAnaglyphUnsupported", "0" ); }
 
 /* ******************************************************************************** */
 // Initialization
@@ -242,7 +243,7 @@ static GLuint glsl_link_program(GLint shader1, GLint shader2) {
 
 static GLuint glsl_create_gamma_program(void) {
 	// Returns program index on success, 0 on error
-	float overBrightFactor = r_overBrightFactor->value;
+	float overBrightFactor = tr.overbrightFactor;
 	GLuint vertex_shader = 0;
 	GLuint fragment_shader = 0;
 	GLuint gamma_program = 0;
@@ -254,14 +255,6 @@ static GLuint glsl_create_gamma_program(void) {
 		"   UV = (vertexPosition_modelspace.xy+vec2(1,1))/2.0;\n"
 		"}\n";
 	char fragment_data[1000];
-#ifdef CMOD_MAP_AUTO_ADJUST
-	if ( r_autoOverBrightFactorShift->value < 0.0f && overBrightFactor > 1.0f )
-		overBrightFactor = MAX( 1.0f, overBrightFactor + r_autoOverBrightFactorShift->value );
-	if ( r_autoOverBrightFactorShift->value > 0.0f && overBrightFactor < 2.0f )
-		overBrightFactor = MIN( 2.0f, overBrightFactor + r_autoOverBrightFactorShift->value );
-	if ( r_autoOverBrightFactorMax->value > 0.0f && r_autoOverBrightFactorMax->value < overBrightFactor )
-		overBrightFactor = r_autoOverBrightFactorMax->value;
-#endif
 	Com_sprintf(fragment_data, sizeof(fragment_data), "#version 120\n"
 		"varying vec2 UV;\n"
 		"uniform sampler2D renderedTexture;\n"
@@ -402,7 +395,8 @@ static void framebuffer_init2(void) {
 	qglClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
 
 	GL_BindFramebuffer(GL_FRAMEBUFFER_EXT, 0);
-	tr.framebuffer_active = qtrue; }
+	tr.framebuffer_active = qtrue;
+	ri.Cvar_Set( "r_framebufferAnaglyphUnsupported", "1" ); }
 
 void framebuffer_init(void) {
 	framebuffer_init2();
@@ -489,4 +483,4 @@ void framebuffer_test(void) {
 	if(tr.framebuffer_active) framebuffer_shutdown();
 	else framebuffer_init(); }
 
-#endif	// CMOD_GL1_FRAMEBUFFER_GAMMA
+#endif	// CMOD_GL1_FRAMEBUFFER_GAMMA && RENDERER_GL1

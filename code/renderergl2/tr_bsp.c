@@ -184,7 +184,7 @@ static void HSVtoRGB( float h, float s, float v, float rgb[3] )
 	}
 }
 
-#ifdef CMOD_MAP_BRIGHTNESS_SETTINGS
+#ifdef CMOD_BRIGHTNESS_CORE
 /*
 ===============
 R_IntensityLimitScaled
@@ -213,10 +213,21 @@ static void R_ColorShiftLighting( double colors[3], qboolean external ) {
 static void R_ColorShiftLighting( double colors[3] ) {
 #endif
 	int i;
+
+#ifdef CMOD_MAP_BRIGHTNESS_SETTINGS
 	double map_lighting_factor = r_mapLightingFactor->value;
 	double map_lighting_gamma = r_mapLightingGamma->value;
 	float map_lighting_clamp_min = r_mapLightingClampMin->value;
 	float map_lighting_clamp_max = r_mapLightingClampMax->value;
+	double component_factor = r_mapLightingGammaComponent->value;
+#else
+	double map_lighting_factor = 1 << r_mapOverBrightBits->integer;
+	double map_lighting_gamma = 1.0;
+	float map_lighting_clamp_min = 0.0f;
+	float map_lighting_clamp_max = 1.0f;
+	double component_factor = 0.75;
+#endif
+
 #ifdef CMOD_MAP_AUTO_ADJUST
 #ifdef CMOD_EXTERNAL_LIGHTMAP_PROCESSING
 	if(external) {
@@ -247,7 +258,6 @@ static void R_ColorShiftLighting( double colors[3] ) {
 	}
 
 	if(map_lighting_gamma != 1.0) {
-		double component_factor = r_mapLightingGammaComponent->value;
 		double blended_intensity_base = sqrt((colors[0]*colors[0] + colors[1]*colors[1] + colors[2]*colors[2])/3);
 		double blended_intensity_shifted = 255.0 * pow(blended_intensity_base/255.0, 1.0/map_lighting_gamma);
 		double blended_intensity_modifier = blended_intensity_shifted / blended_intensity_base;
@@ -283,7 +293,7 @@ void R_ColorShiftLightingBytes( byte in[4], byte out[4], qboolean external ) {
 #else
 static	void R_ColorShiftLightingBytes( byte in[4], byte out[4] ) {
 #endif
-#ifdef CMOD_MAP_BRIGHTNESS_SETTINGS
+#ifdef CMOD_BRIGHTNESS_CORE
 	int i;
 	double colors[3];
 
@@ -335,7 +345,7 @@ R_ColorShiftLightingFloats
 */
 static void R_ColorShiftLightingFloats(float in[4], float out[4])
 {
-#ifdef CMOD_MAP_BRIGHTNESS_SETTINGS
+#ifdef CMOD_BRIGHTNESS_CORE
 	int i;
 	double colors[3];
 

@@ -176,9 +176,17 @@ void		GLimp_EndFrame( void );
 void		GLimp_LogComment( char *comment );
 void		GLimp_Minimize(void);
 
+#ifdef CMOD_BRIGHTNESS_CORE
+qboolean	GLimp_SetGamma( unsigned char red[256],
+#else
 void		GLimp_SetGamma( unsigned char red[256],
+#endif
 		unsigned char green[256],
 		unsigned char blue[256] );
+
+#ifdef CMOD_COMMON_HEADERS
+#include "../cmod/cmod_renderer_misc.h"
+#endif
 
 
 #endif
