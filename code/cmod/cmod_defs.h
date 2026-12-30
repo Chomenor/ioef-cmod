@@ -334,7 +334,13 @@
 // [BUGFIX] Attempt to improve detection of console opening key on non-US keyboard layouts.
 #define CMOD_CONSOLE_KEY_FIXES
 
-// [BUGFIX] Extra checks to potentially fix some reported issues involving console opening/closing.
+// [BUGFIX] Workaround for issue reproduced on certain keyboard layouts (e.g. US International)
+// on Windows. Without this fix, pressing tilde key correctly opens console via key down event,
+// but the next key press triggers a delayed character event which depending on configuration
+// may either close the console or add a junk character to the input line.
+#define CMOD_CONSOLE_KEY_DELAYED_TEXT_FIX
+
+// [BUGFIX] Extra checks for potential issues involving console opening/closing.
 // Not sure if this is actually useful, but it shouldn't hurt.
 #define CMOD_CONSOLE_KEY_SANITY_CHECKS
 

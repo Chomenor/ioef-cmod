@@ -1050,6 +1050,44 @@ static void IN_JoyMove( void )
 	stick_state.oldaxes = axes;
 }
 
+#ifdef CMOD_CONSOLE_KEY_DELAYED_TEXT_FIX
+static qboolean ignoreTextConsoleKey = qfalse;
+
+/*
+===============
+IN_IgnoreTextConsoleKey
+===============
+*/
+static qboolean IN_IgnoreTextConsoleKey( int character )
+{
+	if( !ignoreTextConsoleKey )
+		return qfalse;
+	ignoreTextConsoleKey = qfalse;
+
+	// A dead console key can emit its accent on the next keypress.
+	switch( character )
+	{
+		case '`':
+		case '~':
+		case '^':
+		case 0x00A8: // diaeresis
+		case 0x00B0: // degree sign (spacing ring on the Czech layout)
+		case 0x00B8: // cedilla
+		case 0x02C7: // caron
+			break;
+		default:
+			return qfalse;
+	}
+
+#ifdef CMOD_CONSOLE_KEY_DEBUG
+	if( in_keyboardDebug->integer )
+		Com_Printf( "  Skip due to ignoreTextConsoleKey\n" );
+#endif
+
+	return qtrue;
+}
+#endif
+
 /*
 ===============
 IN_ProcessEvents
@@ -1060,9 +1098,6 @@ static void IN_ProcessEvents( void )
 	SDL_Event e;
 	keyNum_t key = 0;
 	static keyNum_t lastKeyDown = 0;
-#ifdef CMOD_CONSOLE_KEY_SANITY_CHECKS
-	static qboolean ignoreTextConsoleKey = qfalse;
-#endif
 
 	if( !SDL_WasInit( SDL_INIT_VIDEO ) )
 			return;
@@ -1084,7 +1119,7 @@ static void IN_ProcessEvents( void )
 					Com_QueueEvent( in_eventTime, SE_CHAR, CTRL(key), 0, 0, NULL );
 
 				lastKeyDown = key;
-#ifdef CMOD_CONSOLE_KEY_SANITY_CHECKS
+#ifdef CMOD_CONSOLE_KEY_DELAYED_TEXT_FIX
 				if ( key == K_CONSOLE ) {
 					ignoreTextConsoleKey = qtrue;
 				}
@@ -1151,19 +1186,12 @@ static void IN_ProcessEvents( void )
 
 						if( utf32 != 0 )
 						{
+#ifdef CMOD_CONSOLE_KEY_DELAYED_TEXT_FIX
+							if( IN_IgnoreTextConsoleKey( utf32 ) )
+								continue;
+#endif
 							if( IN_IsConsoleKey( 0, utf32 ) )
 							{
-#ifdef CMOD_CONSOLE_KEY_SANITY_CHECKS
-								if ( ignoreTextConsoleKey ) {
-									// Ignore potential redundant delayed text event
-#ifdef CMOD_CONSOLE_KEY_DEBUG
-									if ( in_keyboardDebug->integer ) {
-										Com_Printf( "  Skip due to ignoreTextConsoleKey\n" );
-									}
-#endif
-									continue;
-								}
-#endif
 								Com_QueueEvent( in_eventTime, SE_KEY, K_CONSOLE, qtrue, 0, NULL );
 								Com_QueueEvent( in_eventTime, SE_KEY, K_CONSOLE, qfalse, 0, NULL );
 							}
@@ -1172,7 +1200,7 @@ static void IN_ProcessEvents( void )
 						}
 					}
 				}
-#ifdef CMOD_CONSOLE_KEY_SANITY_CHECKS
+#ifdef CMOD_CONSOLE_KEY_DELAYED_TEXT_FIX
 				ignoreTextConsoleKey = qfalse;
 #endif
 				break;
