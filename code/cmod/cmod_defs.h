@@ -188,6 +188,7 @@
 #define CMOD_FASTSKY_COLOR
 
 // [FEATURE] Support engine-based aspect correction for mods with no native support
+// AI USE: Fixes and tweaks (10%)
 #if !defined(DEDICATED) && defined(NEW_FILESYSTEM)	// required
 #define CMOD_ENGINE_ASPECT_CORRECT
 #endif

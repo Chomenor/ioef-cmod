@@ -29,6 +29,13 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 static struct {
 	qboolean uiEnabled;
 	qboolean cgameEnabled;
+	qboolean fixedFov;
+	cvarHandle_t viewSizeCvarHandle;
+
+	qboolean damageShadersRegistered;
+	qhandle_t painBlobShader;
+	qhandle_t painShieldBlobShader;
+	qhandle_t shieldBlobShader;
 
 	//
 	// Everything below this point is set by AspectCorrect_UpdateValues
@@ -143,6 +150,8 @@ void AspectCorrect_OnVmCreate( const char *module, const fsc_file_t *sourceFile 
 
 	if ( !Q_stricmp( module, "cgame" ) ) {
 		enabled = &asc.cgameEnabled;
+		asc.fixedFov = qfalse;
+		asc.damageShadersRegistered = qfalse;
 	} else if ( !Q_stricmp( module, "ui" ) ) {
 		enabled = &asc.uiEnabled;
 	} else {
@@ -153,6 +162,15 @@ void AspectCorrect_OnVmCreate( const char *module, const fsc_file_t *sourceFile 
 			( cl_engineAspectCorrect->integer && AspectCorrect_VMFromCompatibleMod( module, sourceFile ) ) ) {
 		*enabled = qtrue;
 		Com_Printf( "Enabling engine aspect scaling support for module %s\n", module );
+		if ( enabled == &asc.cgameEnabled ) {
+			vmCvar_t temp;
+#ifdef CMOD_SETTINGS
+			Cvar_Register( &temp, "cg_viewsize", "100", 0, qtrue );
+#else
+			Cvar_Register( &temp, "cg_viewsize", "100", 0 );
+#endif
+			asc.viewSizeCvarHandle = temp.handle;
+		}
 		AspectCorrect_UpdateValues();
 	} else {
 		*enabled = qfalse;
@@ -198,8 +216,8 @@ static void AspectCorrect_AdjustFrom640Int( int *x, int *y, int *w, int *h, scal
 	AspectCorrect_AdjustFrom640( &fx, &fy, &fw, &fh, mode );
 	*x = fx;
 	*y = fy;
-	*w = fw;
-	*h = fh;
+	*w = fw + 0.001f;
+	*h = fh + 0.001f;
 }
 
 /*
@@ -217,12 +235,18 @@ static void AspectCorrect_DrawStretchPic( float x, float y, float w, float h,
 ================
 AspectCorrect_GetFovSetting
 
-Get the current cg_fov cvar value, adjusting for the trailing '*' scaling specifier if needed.
+Get the current target fov, adjusting for cg_fov trailing '*' scaling specifier if needed.
 ================
 */
-static float AspectCorrect_GetFovSetting( void ) {
+static float AspectCorrect_GetFovSetting( vmType_t vm_type ) {
 	float fov;
 	static cvar_t *cvar_cg_fov;
+
+	if ( vm_type == VM_CGAME && asc.fixedFov ) {
+		// Match the base FOV used by CG_CalcFov for DF_FIXED_FOV.
+		return 80.0f;
+	}
+
 	if ( !cvar_cg_fov ) {
 		cvar_cg_fov = Cvar_Get( "cg_fov", "85*", 0 );
 	}
@@ -241,7 +265,7 @@ static float AspectCorrect_GetFovSetting( void ) {
 AspectCorrect_RenderScene
 ================
 */
-static void AspectCorrect_RenderScene( const refdef_t *fd, scaleMode_t mode ) {
+static void AspectCorrect_RenderScene( vmType_t vm_type, const refdef_t *fd, scaleMode_t mode ) {
 	refdef_t newfd = *fd;
 	AspectCorrect_AdjustFrom640Int( &newfd.x, &newfd.y, &newfd.width, &newfd.height, mode );
 
@@ -253,7 +277,8 @@ static void AspectCorrect_RenderScene( const refdef_t *fd, scaleMode_t mode ) {
 			newfd.fov_y = CONVERT_FOV( newfd.fov_x, cls.glconfig.vidWidth, cls.glconfig.vidHeight );
 		} else {
 			// Recalculate both x and y fov
-			float factor = tan( CGAME_FOV / 360.0f * M_PI ) / tan( AspectCorrect_GetFovSetting() / 360.0f * M_PI );
+			float factor = ( vm_type == VM_CGAME && asc.fixedFov ) ? 1.0f :
+					tan( CGAME_FOV / 360.0f * M_PI ) / tan( AspectCorrect_GetFovSetting( vm_type ) / 360.0f * M_PI );
 			float x = cls.glconfig.vidWidth / tan( newfd.fov_x / 360.0f * M_PI );
 			newfd.fov_x = atan2( cls.glconfig.vidWidth, x * factor ) * 360.0f / M_PI;
 			x = ( cls.glconfig.vidWidth * 3.0f / 4.0f ) / tan( newfd.fov_y / 360.0f * M_PI );
@@ -272,10 +297,15 @@ Get the cg_gunZ correction value to patch gun location.
 ================
 */
 static float AspectCorrect_GetGunAdjust( void ) {
+	float fov = AspectCorrect_GetFovSetting( VM_CGAME );
+
+	if ( ASPECT_CORRECT_GUN_POS_ENABLED ) {
+		// Normalize to 4:3
+		fov = CONVERT_FOV( fov, cls.glconfig.vidWidth, cls.glconfig.vidHeight * 4.0f / 3.0f );
+	}
+
 	// Calculate gun offset we want to use and subtract original adjustment done by cgame
-	float fov = AspectCorrect_GetFovSetting();
-	float adjustedFov = CONVERT_FOV( fov, cls.glconfig.vidWidth, cls.glconfig.vidHeight * 4.0f / 3.0f );
-	return Cvar_VariableValue( "cg_gunZ" ) + GUN_OFFSET( adjustedFov ) - GUN_OFFSET( CGAME_FOV );
+	return Cvar_VariableValue( "cg_gunZ" ) + GUN_OFFSET( fov ) - GUN_OFFSET( CGAME_FOV );
 }
 
 /*
@@ -294,6 +324,28 @@ static void AspectCorrect_OverrideVMCvar( vmCvar_t *cvar, float value ) {
 
 /*
 ================
+AspectCorrect_IsDamageShader
+
+Large damage indicators from CG_DrawScreenBlob can also match the fullscreen sprite checks.
+================
+*/
+static qboolean AspectCorrect_IsDamageShader( qhandle_t shader ) {
+	if ( !shader ) {
+		return qfalse;
+	}
+
+	if ( !asc.damageShadersRegistered ) {
+		asc.painBlobShader = re.RegisterShader( "gfx/misc/painblob" );
+		asc.painShieldBlobShader = re.RegisterShader( "gfx/misc/painshieldblob" );
+		asc.shieldBlobShader = re.RegisterShader( "gfx/misc/shieldblob" );
+		asc.damageShadersRegistered = qtrue;
+	}
+
+	return shader == asc.painBlobShader || shader == asc.painShieldBlobShader || shader == asc.shieldBlobShader;
+}
+
+/*
+================
 AspectCorrect_OnCgameSyscall
 
 Returns qtrue to abort normal handling of syscall. retval specifies value to return to VM.
@@ -304,6 +356,14 @@ qboolean AspectCorrect_OnCgameSyscall( intptr_t *args, intptr_t *retval ) {
 		*retval = 0;
 
 		switch( args[0] ) {
+			case CG_GETGAMESTATE:
+			{
+				// Refresh the flag whenever cgame reads the initial or updated gamestate.
+				const char *info = cl.gameState.stringData + cl.gameState.stringOffsets[ CS_SERVERINFO ];
+				asc.fixedFov = ( atoi( Info_ValueForKey( info, "dmflags" ) ) & DF_FIXED_FOV ) != 0;
+				break;
+			}
+
 			case CG_GETGLCONFIG:
 			{
 				glconfig_t *glconfig = VMA(1);
@@ -318,28 +378,31 @@ qboolean AspectCorrect_OnCgameSyscall( intptr_t *args, intptr_t *retval ) {
 
 			case CG_R_ADDREFENTITYTOSCENE:
 			{
-				refEntity_t *refent = VMA(1);
+				const refEntity_t *refent = VMA(1);
 				if ( refent->reType == RT_SPRITE && refent->renderfx == RF_FIRST_PERSON &&
 						refent->data.sprite.radius >= 8.0f && refent->shaderRGBA[0] == refent->shaderRGBA[1] &&
-						refent->shaderRGBA[0] == refent->shaderRGBA[2]) {
+						refent->shaderRGBA[0] == refent->shaderRGBA[2] &&
+						!AspectCorrect_IsDamageShader( refent->customShader ) ) {
 					// Recalculate radius for fullscreen shaders from CG_DrawScreenQuad, such as
 					// transporter effect, or Medusan Ambassador from tos weapons mod
-					float fov = AspectCorrect_GetFovSetting();
+					refEntity_t adjusted = *refent;
+					float fov = AspectCorrect_GetFovSetting( VM_CGAME );
 					if ( cl.snap.ps.pm_type == PM_INTERMISSION ) {
 						if ( cls.glconfig.vidWidth * 3 > cls.glconfig.vidHeight * 4 && CGAME_ASPECT_CORRECT_ENABLED ) {
 							fov = CONVERT_FOV( 90, cls.glconfig.vidHeight * 4.0f / 3.0f, cls.glconfig.vidWidth );
-						} else{
+						} else {
 							fov = 90;
 						}
 					}
-					refent->data.sprite.radius = SCREEN_QUAD_RADIUS_EXT( fov );
+					adjusted.data.sprite.radius = SCREEN_QUAD_RADIUS_EXT( fov );
+					re.AddRefEntityToScene( &adjusted );
+					return qtrue;
 				}
-				re.AddRefEntityToScene( refent );
-				return qtrue;
+				break;
 			}
 
 			case CG_R_RENDERSCENE:
-				AspectCorrect_RenderScene( VMA(1), CGAME_ASPECT_CORRECT_ENABLED ? SCALE_AUTO : SCALE_STRETCH );
+				AspectCorrect_RenderScene( VM_CGAME, VMA(1), CGAME_ASPECT_CORRECT_ENABLED ? SCALE_AUTO : SCALE_STRETCH );
 				return qtrue;
 
 			case CG_R_DRAWSTRETCHPIC:
@@ -354,7 +417,12 @@ qboolean AspectCorrect_OnCgameSyscall( intptr_t *args, intptr_t *retval ) {
 					AspectCorrect_OverrideVMCvar( cvar, CGAME_FOV );
 					return qtrue;
 				}
-				if ( cvar->handle == asc.gunZCvarHandle && ASPECT_CORRECT_GUN_POS_ENABLED ) {
+				if ( cvar->handle == asc.viewSizeCvarHandle ) {
+					// Force cg_viewsize to 100, since aspect correction currently doesn't support partial views.
+					AspectCorrect_OverrideVMCvar( cvar, 100 );
+					return qtrue;
+				}
+				if ( cvar->handle == asc.gunZCvarHandle ) {
 					AspectCorrect_OverrideVMCvar( cvar, AspectCorrect_GetGunAdjust() );
 					return qtrue;
 				}
@@ -391,7 +459,7 @@ qboolean AspectCorrect_OnUISyscall( intptr_t *args, intptr_t *retval ) {
 			}
 
 			case UI_R_RENDERSCENE:
-				AspectCorrect_RenderScene( VMA(1), UI_ASPECT_CORRECT_ENABLED ? SCALE_CENTER : SCALE_STRETCH );
+				AspectCorrect_RenderScene( VM_UI, VMA(1), UI_ASPECT_CORRECT_ENABLED ? SCALE_CENTER : SCALE_STRETCH );
 				return qtrue;
 
 			case UI_R_DRAWSTRETCHPIC:
