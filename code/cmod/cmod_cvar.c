@@ -636,7 +636,10 @@ static localCvar_t *Cvar_EngineRegister( const char *name, const char *value, in
 
 	// If setting CVAR_ROM, wipe other values
 	if ( flags & CVAR_ROM ) {
-		Cvar_ClearValueObject( &cvar->main_value );
+		if ( !( cvar->main_value.flags & CVAR_TRUSTED_CREATED ) ||
+				( cvar->main_value.flags & ( CVAR_USER_CREATED | CVAR_VM_CREATED | CVAR_SERVER_CREATED ) ) ) {
+			Cvar_ClearValueObject( &cvar->main_value );
+		}
 		Cvar_ClearValueObject( &cvar->temporary_value );
 		Cvar_ClearValueObject( &cvar->game_default );
 	}
