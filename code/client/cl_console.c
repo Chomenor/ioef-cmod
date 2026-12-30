@@ -72,9 +72,7 @@ static int get_font_width_factor(void) {
 	int x_width_factor_scaled = cmod_font_scaling->value * cls.glconfig.vidWidth / 80;
 	int y_width_factor_scaled = cmod_font_scaling->value * cls.glconfig.vidHeight / 60;
 	int width_factor_scaled = x_width_factor_scaled < y_width_factor_scaled ? x_width_factor_scaled : y_width_factor_scaled;
-	if(width_factor_scaled < 8) return 8;
-	if(width_factor_scaled > width_factor) return width_factor;
-	return width_factor_scaled; }
+	return MAX(8, MIN(width_factor_scaled, width_factor)); }
 #endif
 
 
@@ -397,7 +395,7 @@ void Con_CheckResize (void)
 			g_smallchar_height *= con_scale->value;
 		}
 
-		g_console_field_width = cls.glconfig.vidWidth / g_smallchar_width - 2;
+		g_console_field_width = MAX(1, cls.glconfig.vidWidth / g_smallchar_width - 2);
 		g_consoleField.widthInChars = g_console_field_width;
 	}
 
