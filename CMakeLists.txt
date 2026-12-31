@@ -119,7 +119,7 @@ endif()
 set(SOURCE_DIR ${CMAKE_SOURCE_DIR}/code)
 
 if(BUILD_ELITEFORCE)
-    include(eliteforce)
+    include(eliteforce/eliteforce)
 elseif(BUILD_NEW_FILESYSTEM)
     add_compile_definitions(NEW_FILESYSTEM)
 endif()
