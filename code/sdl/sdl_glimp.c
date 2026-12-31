@@ -57,6 +57,12 @@ cvar_t *r_allowResize; // make window resizable
 cvar_t *r_centerWindow;
 cvar_t *r_sdlDriver;
 cvar_t *r_preferOpenGLES;
+#ifdef CMOD_RESOLUTION_HANDLING
+extern cvar_t *r_customPixelAspect;
+cvar_t *r_modeFullscreen;
+cvar_t *r_customWidthFullscreen;
+cvar_t *r_customHeightFullscreen;
+#endif
 
 int qglMajorVersion, qglMinorVersion;
 int qglesMajorVersion, qglesMinorVersion;
@@ -410,19 +416,87 @@ static void GLimp_ClearProcAddresses( void ) {
 #undef GLE
 }
 
+#ifdef CMOD_RESOLUTION_HANDLING
+// Arbitrary value passed from GLimp_Init through to GLimp_GetDisplaySizeForMode
+// indicating to use the separate windowed/fullscreen cvars to select mode.
+// Internal use only (not used for cvars or configs).
+#define R_MODE_AUTO -10
+
+/*
+===============
+GLimp_GetDisplaySizeForMode
+===============
+*/
+static qboolean GLimp_GetDisplaySizeForMode( int mode, qboolean fullscreen, int display,
+		int *widthOut, int *heightOut, float *aspectOut, qboolean verbose ) {
+	SDL_DisplayMode desktopModeInfo;
+	const SDL_DisplayMode *desktopMode = SDL_GetDesktopDisplayMode( display, &desktopModeInfo ) == 0
+			? &desktopModeInfo : NULL;
+	qboolean hasDesktopMode = desktopMode && desktopMode->w > 0 && desktopMode->h > 0;
+
+	if ( mode == R_MODE_AUTO ) {
+		const cvar_t *modeCvar = fullscreen ? r_modeFullscreen : r_mode;
+
+		// Check for the discontinued [width]x[height] format
+		if ( strchr( modeCvar->string, 'x' ) || strchr( modeCvar->string, 'X' ) ) {
+			mode = fullscreen ? -2 : -1;
+			ri.Printf( PRINT_ALL, "Size specifier in %s no longer supported. Defaulting to mode %i.\n",
+					modeCvar->name, mode );
+		} else {
+			mode = modeCvar->integer;
+		}
+	}
+
+	if ( mode == -2 ) {
+		*widthOut = hasDesktopMode ? desktopMode->w : 0;
+		*heightOut = hasDesktopMode ? desktopMode->h : 0;
+	} else if ( fullscreen && mode == -1 ) {
+		*widthOut = r_customWidthFullscreen->integer;
+		*heightOut = r_customHeightFullscreen->integer;
+	} else if ( !R_GetModeInfo( widthOut, heightOut, aspectOut, mode ) ) {
+		*widthOut = 0;
+		*heightOut = 0;
+	}
+
+	// Fallback for invalid mode
+	if ( *widthOut <= 0 || *heightOut <= 0 ) {
+		if ( fullscreen && hasDesktopMode ) {
+			*widthOut = desktopMode->w;
+			*heightOut = desktopMode->h;
+		} else {
+			*widthOut = 1280;
+			*heightOut = 720;
+		}
+		if ( verbose ) {
+			ri.Printf( PRINT_ALL, "Invalid %s mode %i. Using %ix%i instead.\n",
+				fullscreen ? "fullscreen" : "windowed", mode, *widthOut, *heightOut );
+		}
+	}
+
+	// This aspect value is theoretically accessible to the cgame and ui but doesn't
+	// seem to be used for anything in EF in practice.
+	if ( mode == -1 ) {
+		*aspectOut = (float)*widthOut / ( *heightOut * r_customPixelAspect->value );
+	} else {
+		*aspectOut = (float)*widthOut / (float)*heightOut;
+	}
+
+	if ( verbose ) {
+		ri.Printf( PRINT_ALL, "Specified %s size %ix%i (mode %i, aspect %f)\n",
+			fullscreen ? "fullscreen" : "windowed", *widthOut, *heightOut, mode, *aspectOut );
+	}
+
+	return hasDesktopMode;
+}
+#endif
+
 /*
 ===============
 GLimp_SetMode
 ===============
 */
-#ifdef CMOD_RESOLUTION_HANDLING
-static int GLimp_SetMode(const char *mode_string, qboolean fullscreen, qboolean noborder, qboolean fixedFunction)
-{
-	int mode = atoi(mode_string);
-#else
 static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qboolean fixedFunction)
 {
-#endif
 	struct GLimp_ContextType {
 		int profileMask;
 		int majorVersion;
@@ -439,6 +513,10 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 	SDL_DisplayMode desktopMode;
 	int display = 0;
 	int x = SDL_WINDOWPOS_UNDEFINED, y = SDL_WINDOWPOS_UNDEFINED;
+#ifdef CMOD_RESOLUTION_HANDLING
+	int windowedWidth;
+	int windowedHeight;
+#endif
 
 	ri.Printf( PRINT_ALL, "Initializing OpenGL display\n");
 
@@ -486,37 +564,18 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 	}
 
 #ifdef CMOD_RESOLUTION_HANDLING
-	if(strchr(mode_string, 'x') || strchr(mode_string, 'X')) {
-		// Read custom resolution string of format <width>x<height>
-		qboolean valid = qfalse;
-		char buffer[32];
+	// Obtain and set the correct windowed size even on fullscreen since SDL can
+	// use it when transitioning back to windowed mode
+	GLimp_GetDisplaySizeForMode( mode, qfalse, display,
+		&glConfig.vidWidth, &glConfig.vidHeight, &glConfig.windowAspect, qtrue );
+	windowedWidth = glConfig.vidWidth;
+	windowedHeight = glConfig.vidHeight;
 
-		Q_strncpyz(buffer, mode_string, sizeof(buffer));
-		char *sep = strchr(buffer, 'x');
-		char *sep2 = strchr(buffer, 'X');
-		if(!sep || (sep2 && sep2 < sep)) sep = sep2;
-		if(sep) {
-			*sep = 0;
-			int width = atoi(buffer);
-			int height = atoi(sep + 1);
-			if(width >= 100 && width <= 15360 && height >= 100 && height <= 15360) {
-				glConfig.vidWidth = width;
-				glConfig.vidHeight = height;
-				valid = qtrue; } }
-
-		if(valid) {
-			ri.Printf( PRINT_ALL, "...setting custom resolution mode %ix%i\n",
-				glConfig.vidWidth, glConfig.vidHeight); }
-		else {
-			glConfig.vidWidth = 640;
-			glConfig.vidHeight = 480;
-			ri.Printf( PRINT_ALL, "...invalid custom resolution mode '%s', using %ix%i instead\n",
-				mode_string, glConfig.vidWidth, glConfig.vidHeight); }
-
-		glConfig.windowAspect = (float)glConfig.vidWidth / (float)glConfig.vidHeight;
-		goto have_resolution; }
-#endif
-
+	if ( fullscreen ) {
+		GLimp_GetDisplaySizeForMode( mode, qtrue, display,
+			&glConfig.vidWidth, &glConfig.vidHeight, &glConfig.windowAspect, qtrue );
+	}
+#else
 	ri.Printf (PRINT_ALL, "...setting mode %d:", mode );
 
 	if (mode == -2)
@@ -543,9 +602,6 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 		return RSERR_INVALID_MODE;
 	}
 	ri.Printf( PRINT_ALL, " %d %d\n", glConfig.vidWidth, glConfig.vidHeight);
-
-#ifdef CMOD_RESOLUTION_HANDLING
-	have_resolution:;
 #endif
 
 	// Center window
@@ -776,8 +832,13 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 			SDL_GL_SetAttribute( SDL_GL_CONTEXT_MAJOR_VERSION, contexts[type].majorVersion );
 			SDL_GL_SetAttribute( SDL_GL_CONTEXT_MINOR_VERSION, contexts[type].minorVersion );
 
+#ifdef CMOD_RESOLUTION_HANDLING
+			if( ( SDL_window = SDL_CreateWindow( CLIENT_WINDOW_TITLE, x, y,
+					windowedWidth, windowedHeight, flags ) ) == NULL )
+#else
 			if( ( SDL_window = SDL_CreateWindow( CLIENT_WINDOW_TITLE, x, y,
 					glConfig.vidWidth, glConfig.vidHeight, flags ) ) == NULL )
+#endif
 			{
 				ri.Printf( PRINT_DEVELOPER, "SDL_CreateWindow failed: %s\n", SDL_GetError( ) );
 				break;
@@ -904,11 +965,7 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 GLimp_StartDriverAndSetMode
 ===============
 */
-#ifdef CMOD_RESOLUTION_HANDLING
-static qboolean GLimp_StartDriverAndSetMode(const char *mode, qboolean fullscreen, qboolean noborder, qboolean gl3Core)
-#else
 static qboolean GLimp_StartDriverAndSetMode(int mode, qboolean fullscreen, qboolean noborder, qboolean gl3Core)
-#endif
 {
 	rserr_t err;
 
@@ -943,11 +1000,7 @@ static qboolean GLimp_StartDriverAndSetMode(int mode, qboolean fullscreen, qbool
 			ri.Printf( PRINT_ALL, "...WARNING: fullscreen unavailable in this mode\n" );
 			return qfalse;
 		case RSERR_INVALID_MODE:
-#ifdef CMOD_RESOLUTION_HANDLING
-			ri.Printf( PRINT_ALL, "...WARNING: could not set the given mode (%s)\n", mode );
-#else
 			ri.Printf( PRINT_ALL, "...WARNING: could not set the given mode (%d)\n", mode );
-#endif
 			return qfalse;
 		default:
 			break;
@@ -1168,8 +1221,9 @@ of OpenGL
 void GLimp_Init( qboolean fixedFunction )
 {
 #ifdef CMOD_RESOLUTION_HANDLING
-	cvar_t *r_fullscreenMode = ri.Cvar_Get( "r_fullscreenMode", "-2", CVAR_ARCHIVE | CVAR_LATCH );
-	const char *mode_string;
+	r_modeFullscreen = ri.Cvar_Get( "r_modeFullscreen", "-2", CVAR_ARCHIVE | CVAR_LATCH );
+	r_customWidthFullscreen = ri.Cvar_Get( "r_customWidthFullscreen", "1280", CVAR_ARCHIVE | CVAR_LATCH );
+	r_customHeightFullscreen = ri.Cvar_Get( "r_customHeightFullscreen", "720", CVAR_ARCHIVE | CVAR_LATCH );
 #endif
 	ri.Printf( PRINT_DEVELOPER, "Glimp_Init( )\n" );
 
@@ -1187,15 +1241,11 @@ void GLimp_Init( qboolean fixedFunction )
 		ri.Cvar_Set( "com_abnormalExit", "0" );
 	}
 
-#ifdef CMOD_RESOLUTION_HANDLING
-	mode_string = ( r_fullscreen->integer || r_noborder->integer ) ? r_fullscreenMode->string : r_mode->string;
-#endif
-
 	ri.Sys_GLimpInit( );
 
 	// Create the window and set up the context
 #ifdef CMOD_RESOLUTION_HANDLING
-	if(GLimp_StartDriverAndSetMode(mode_string, r_fullscreen->integer, r_noborder->integer, fixedFunction))
+	if(GLimp_StartDriverAndSetMode(R_MODE_AUTO, r_fullscreen->integer, r_noborder->integer, fixedFunction))
 #else
 	if(GLimp_StartDriverAndSetMode(r_mode->integer, r_fullscreen->integer, r_noborder->integer, fixedFunction))
 #endif
@@ -1205,7 +1255,7 @@ void GLimp_Init( qboolean fixedFunction )
 	ri.Sys_GLimpSafeInit( );
 
 #ifdef CMOD_RESOLUTION_HANDLING
-	if(GLimp_StartDriverAndSetMode(mode_string, r_fullscreen->integer, qfalse, fixedFunction))
+	if(GLimp_StartDriverAndSetMode(R_MODE_AUTO, r_fullscreen->integer, qfalse, fixedFunction))
 #else
 	if(GLimp_StartDriverAndSetMode(r_mode->integer, r_fullscreen->integer, qfalse, fixedFunction))
 #endif
@@ -1213,14 +1263,11 @@ void GLimp_Init( qboolean fixedFunction )
 
 	// Finally, try the default screen resolution
 #ifdef CMOD_RESOLUTION_HANDLING
-	if( strcmp(mode_string, XSTRING(R_MODE_FALLBACK)) )
-	{
-		ri.Printf( PRINT_ALL, "Setting r_mode '%s' failed, falling back on r_mode %d\n",
-				mode_string, R_MODE_FALLBACK );
+	ri.Printf( PRINT_ALL, "Setting '%d' windowed / '%d' fullscreen mode failed, falling back on r_mode %d\n",
+			r_mode->integer, r_modeFullscreen->integer, R_MODE_FALLBACK );
 
-		if(GLimp_StartDriverAndSetMode(XSTRING(R_MODE_FALLBACK), qfalse, qfalse, fixedFunction))
-			goto success;
-	}
+	if(GLimp_StartDriverAndSetMode(R_MODE_FALLBACK, qfalse, qfalse, fixedFunction))
+		goto success;
 #else
 	if( r_mode->integer != R_MODE_FALLBACK )
 	{

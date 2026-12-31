@@ -27,19 +27,16 @@ The brightness settings can be accessed through the menu via `Configure -> Video
 - Extra Bright - For better visibility.
 - Full Bright - Removes all shadows and lighting effects. Results vary between maps.
 
-## Resolution Handling
+## Display Settings
 
-cMod uses separate resolution mode settings for fullscreen and windowed display.
+- r_mode: Window size when display is in windowed mode.
+  - -1 (default): Custom size specified by r_customWidth and r_customHeight cvars.
+  - 0 and above: Legacy preset size, e.g. 3 = 640x480.
 
-- r_mode: Applies when display is in windowed mode (default 720x480).
-- r_fullscreenMode: Applies when display is in fullscreen mode (default -2).
-
-The most common values which you can use for these settings are as follows:
-
-- [width]x[height]: Specifies a specific custom resolution.
-- -2: Uses the current maximum resolution of your display.
-- -1: Uses the resolution specified by r_customWidth and r_customHeight.
-- 3: Uses a 640x480 resolution (the original EF default).
+- r_modeFullscreen: Resolution when display is in fullscreen mode. Settings other than -2 force exclusive fullscreen regardless of r_borderlessFullscreen setting.
+  - -2 (default): Use default resolution of display.
+  - -1: Custom resolution specified by r_customWidthFullscreen and r_customHeightFullscreen cvars.
+  - 0 and above: Legacy preset resolutions (not recommended).
 
 ## Custom Fastsky Color
 

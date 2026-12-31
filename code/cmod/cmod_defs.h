@@ -175,8 +175,8 @@
 // Graphics
 /* ******************************************************************************** */
 
-// [FEATURE] Support separate mode setting in windowed/fullscreen mode (r_mode and r_fullscreenMode)
-// Also support directly specifying custom resolutions in r_mode and r_fullscreenMode
+// [FEATURE] Adds r_modeFullscreen, r_customWidthFullscreen, and r_customHeightFullscreen
+// cvars to separate fullscreen dimensions from windowed.
 #if !defined( __EMSCRIPTEN__ )
 #define CMOD_RESOLUTION_HANDLING
 #endif
