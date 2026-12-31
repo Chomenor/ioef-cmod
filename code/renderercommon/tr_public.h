@@ -39,6 +39,11 @@ typedef struct fsc_shader_s fsc_shader_t;
 
 #define	REF_API_VERSION		8
 
+#ifdef CMOD_SDL_RENDERER_INTERFACE
+struct cmod_sdl3_renderer_s;
+const struct cmod_sdl3_renderer_s *CL_GetSDL3RendererInterface( void );
+#endif
+
 //
 // these are the functions exported by the refresh module
 //
@@ -203,6 +208,9 @@ typedef struct {
 	char *(*FS_ReadShader)( const fsc_shader_t *shader );
 	const char *(*FS_GetFileExtension)( const fsc_file_t *file );
 	qboolean (*FS_CheckFilesFromSamePk3)( const fsc_file_t *file1, const fsc_file_t *file2 );
+#endif
+#ifdef CMOD_SDL_RENDERER_INTERFACE
+	const struct cmod_sdl3_renderer_s *sdl3;
 #endif
 } refimport_t;
 

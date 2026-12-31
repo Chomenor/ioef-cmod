@@ -2,6 +2,7 @@ message(STATUS "in eliteforce")
 
 option(ELITEFORCE_OLD_WINDOWS_BINARY_NAMES "Use old binary names on Windows to avoid breaking links" ON)
 option(ELITEFORCE_SECURITY_HARDENING "Use extra security hardening compiler options" ON)
+option(USE_SDL3 "Use SDL3 instead of SDL2" ON)
 
 if(EMSCRIPTEN)
     # Emscripten doesn't like dashes in names
@@ -80,20 +81,24 @@ list(APPEND RENDERER_GL2_BINARY_SOURCES "${SOURCE_DIR}/cmod/gl2_gamma.c")
 
 function(set_forced_include_global HEADER_PATH)
     # Convert relative path to absolute path if needed
-    if(NOT IS_ABSOLUTE ${HEADER_PATH})
+    if(NOT IS_ABSOLUTE "${HEADER_PATH}")
         set(HEADER_PATH "${CMAKE_CURRENT_SOURCE_DIR}/${HEADER_PATH}")
     endif()
 
-    message(STATUS "Adding global forced include: ${HEADER_PATH}")
+    message(STATUS "Adding forced include for targets in ${CMAKE_CURRENT_SOURCE_DIR}: ${HEADER_PATH}")
 
     if(MSVC)
-        add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/FI${HEADER_PATH}>)
+        set(include_option "$<$<COMPILE_LANGUAGE:C,CXX>:/FI${HEADER_PATH}>")
     else()
         if(NOT CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
             message(WARNING "Forced include may not be supported for compiler: ${CMAKE_C_COMPILER_ID}")
         endif()
-        add_compile_options("SHELL:-include \"${HEADER_PATH}\"")
+        set(include_option "SHELL:-include \"${HEADER_PATH}\"")
     endif()
+
+    # cMod declares its targets in this directory. Subprojects such as SDL declare their own.
+    set(local_target "$<STREQUAL:$<TARGET_PROPERTY:SOURCE_DIR>,${CMAKE_CURRENT_SOURCE_DIR}>")
+    add_compile_options("$<${local_target}:${include_option}>")
 endfunction()
 
 set_forced_include_global(${SOURCE_DIR}/cmod/cmod_defs.h)
@@ -120,7 +125,7 @@ if(ELITEFORCE_SECURITY_HARDENING)
         add_link_options(/DYNAMICBASE /NXCOMPAT)
 
         if(MSVC_VERSION GREATER_EQUAL 1900)
-            add_compile_options("$<$<COMPILE_LANGUAGE:C>:/guard:cf>")
+            add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:/guard:cf>")
             add_link_options(/GUARD:CF)
         endif()
 
@@ -128,7 +133,7 @@ if(ELITEFORCE_SECURITY_HARDENING)
             add_link_options(/HIGHENTROPYVA)
 
             if(MSVC_VERSION GREATER_EQUAL 1927)
-                add_compile_options("$<$<COMPILE_LANGUAGE:C>:/guard:ehcont>")
+                add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:/guard:ehcont>")
                 add_link_options(/guard:ehcont)
                 add_link_options(/CETCOMPAT)
             endif()

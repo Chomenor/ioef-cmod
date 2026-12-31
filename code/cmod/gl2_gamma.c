@@ -23,10 +23,21 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #if defined( CMOD_GL2_FRAMEBUFFER_GAMMA ) && defined( RENDERER_GL2 )
 #include "../renderergl2/tr_local.h"
 #include "../renderergl2/tr_dsa.h"
+#ifdef CMOD_SDL3
+#ifdef USE_INTERNAL_SDL_HEADERS
+#include "SDL3/SDL.h"
+#else
+#include <SDL3/SDL.h>
+#endif
+#else
 #ifdef USE_INTERNAL_SDL_HEADERS
 #include "SDL.h"
 #else
 #include <SDL.h>
+#endif
+#endif
+#ifdef CMOD_SDL_RENDERER_INTERFACE
+#include "sdl/sdl3_renderer_import.h"
 #endif
 
 // GL2's shared loader does not expose glReadBuffer. Keep the capture-only entry

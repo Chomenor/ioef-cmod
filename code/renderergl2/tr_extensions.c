@@ -21,14 +21,25 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 // tr_extensions.c - extensions needed by the renderer not in sdl_glimp.c
 
+#ifdef CMOD_SDL3
+#ifdef USE_INTERNAL_SDL_HEADERS
+#	include "SDL3/SDL.h"
+#else
+#	include <SDL3/SDL.h>
+#endif
+#else
 #ifdef USE_INTERNAL_SDL_HEADERS
 #	include "SDL.h"
 #else
 #	include <SDL.h>
 #endif
+#endif
 
 #include "tr_local.h"
 #include "tr_dsa.h"
+#ifdef CMOD_SDL_RENDERER_INTERFACE
+#include "../cmod/sdl/sdl3_renderer_import.h"
+#endif
 
 void GLimp_InitExtraExtensions(void)
 {

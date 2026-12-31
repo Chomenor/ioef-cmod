@@ -20,10 +20,18 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
 
+#ifdef CMOD_SDL3
+#ifdef USE_INTERNAL_SDL_HEADERS
+#	include "SDL3/SDL.h"
+#else
+#	include <SDL3/SDL.h>
+#endif
+#else
 #ifdef USE_INTERNAL_SDL_HEADERS
 #	include "SDL.h"
 #else
 #	include <SDL.h>
+#endif
 #endif
 
 #include "../renderercommon/tr_common.h"
@@ -43,6 +51,13 @@ qboolean GLimp_SetGamma( unsigned char red[256], unsigned char green[256], unsig
 void GLimp_SetGamma( unsigned char red[256], unsigned char green[256], unsigned char blue[256] )
 #endif
 {
+#ifdef CMOD_SDL3
+	//FIXME Ummmmm... do it with a shader maybe? What about GL1?
+	ri.Printf( PRINT_DEVELOPER, "Gamma adjustment not supported in SDL3\n" );
+#ifdef CMOD_BRIGHTNESS_CORE
+	return qfalse;
+#endif
+#else
 	Uint16 table[3][256];
 	int i, j;
 
@@ -93,6 +108,7 @@ void GLimp_SetGamma( unsigned char red[256], unsigned char green[256], unsigned 
 	}
 #ifdef CMOD_BRIGHTNESS_CORE
 	return qtrue;
+#endif
 #endif
 }
 

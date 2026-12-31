@@ -23,10 +23,18 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <stdlib.h>
 #include <stdio.h>
 
+#ifdef CMOD_SDL3
+#ifdef USE_INTERNAL_SDL_HEADERS
+#	include "SDL3/SDL.h"
+#else
+#	include <SDL3/SDL.h>
+#endif
+#else
 #ifdef USE_INTERNAL_SDL_HEADERS
 #	include "SDL.h"
 #else
 #	include <SDL.h>
+#endif
 #endif
 
 #include "../qcommon/q_shared.h"
@@ -50,12 +58,24 @@ static int dmasize = 0;
 
 static SDL_AudioDeviceID sdlPlaybackDevice;
 
+#ifdef CMOD_SDL3
+static SDL_AudioStream *sdlPlaybackStream;
+
+#ifdef USE_VOIP
+#define USE_SDL_AUDIO_CAPTURE
+
+static SDL_AudioDeviceID sdlCaptureDevice;
+static SDL_AudioStream *sdlCaptureStream;
+static cvar_t *s_sdlCapture;
+#endif
+#else
 #if defined USE_VOIP && SDL_VERSION_ATLEAST( 2, 0, 5 )
 #define USE_SDL_AUDIO_CAPTURE
 
 static SDL_AudioDeviceID sdlCaptureDevice;
 static cvar_t *s_sdlCapture;
 static float sdlMasterGain = 1.0f;
+#endif
 #endif
 
 
@@ -64,6 +84,32 @@ static float sdlMasterGain = 1.0f;
 SNDDMA_AudioCallback
 ===============
 */
+#ifdef CMOD_SDL3
+static void SDLCALL SNDDMA_AudioCallback(void *userdata, SDL_AudioStream *stream, int additional_amount, int total_amount)
+{
+	if (!snd_inited || !dma.buffer || dmasize <= 0 || additional_amount <= 0) {
+		return;
+	}
+
+	const int sample_bytes = dma.samplebits / 8;
+	const int frame_bytes = sample_bytes * dma.channels;
+	int remaining = MIN(additional_amount, dmasize);
+	remaining -= remaining % frame_bytes;
+
+	while (remaining > 0) {
+		const int offset = dmapos * sample_bytes;
+		const int chunk = MIN(remaining, dmasize - offset);
+		if (!SDL_PutAudioStreamData(stream, dma.buffer + offset, chunk)) {
+			return;
+		}
+		remaining -= chunk;
+		dmapos += chunk / sample_bytes;
+		if (dmapos == dma.samples) {
+			dmapos = 0;
+		}
+	}
+}
+#else
 static void SNDDMA_AudioCallback(void *userdata, Uint8 *stream, int len)
 {
 	int pos = (dmapos * (dma.samplebits/8));
@@ -133,6 +179,7 @@ static void SNDDMA_AudioCallback(void *userdata, Uint8 *stream, int len)
 	}
 #endif
 }
+#endif
 
 static struct
 {
@@ -140,6 +187,14 @@ static struct
 	char		*stringFormat;
 } formatToStringTable[ ] =
 {
+#ifdef CMOD_SDL3
+	{ SDL_AUDIO_U8,     "SDL_AUDIO_U8" },
+	{ SDL_AUDIO_S8,     "SDL_AUDIO_S8" },
+	{ SDL_AUDIO_S16LE,  "SDL_AUDIO_S16LE" },
+	{ SDL_AUDIO_S16BE,  "SDL_AUDIO_S16BE" },
+	{ SDL_AUDIO_F32LE,  "SDL_AUDIO_F32LE" },
+	{ SDL_AUDIO_F32BE,  "SDL_AUDIO_F32BE" }
+#else
 	{ AUDIO_U8,     "AUDIO_U8" },
 	{ AUDIO_S8,     "AUDIO_S8" },
 	{ AUDIO_U16LSB, "AUDIO_U16LSB" },
@@ -148,6 +203,7 @@ static struct
 	{ AUDIO_S16MSB, "AUDIO_S16MSB" },
 	{ AUDIO_F32LSB, "AUDIO_F32LSB" },
 	{ AUDIO_F32MSB, "AUDIO_F32MSB" }
+#endif
 };
 
 static int formatToStringTableSize = ARRAY_LEN( formatToStringTable );
@@ -177,7 +233,9 @@ static void SNDDMA_PrintAudiospec(const char *str, const SDL_AudioSpec *spec)
 	}
 
 	Com_Printf( "  Freq:     %d\n", (int) spec->freq );
+#ifndef CMOD_SDL3
 	Com_Printf( "  Samples:  %d\n", (int) spec->samples );
+#endif
 	Com_Printf( "  Channels: %d\n", (int) spec->channels );
 }
 
@@ -208,7 +266,11 @@ qboolean SNDDMA_Init(void)
 
 	Com_Printf( "SDL_Init( SDL_INIT_AUDIO )... " );
 
+#ifdef CMOD_SDL3
+	if (!SDL_Init(SDL_INIT_AUDIO))
+#else
 	if (SDL_Init(SDL_INIT_AUDIO) != 0)
+#endif
 	{
 		Com_Printf( "FAILED (%s)\n", SDL_GetError( ) );
 		return qfalse;
@@ -226,6 +288,53 @@ qboolean SNDDMA_Init(void)
 		tmp = 16;
 
 	desired.freq = (int) s_sdlSpeed->value;
+#ifdef CMOD_SDL3
+	if(!desired.freq) desired.freq = 44100;
+	desired.format = ((tmp == 16) ? SDL_AUDIO_S16 : SDL_AUDIO_U8);
+	desired.channels = (int) s_sdlChannels->value;
+
+	if (desired.channels == 0) {
+		// SDL2 used SDL_AUDIO_CHANNELS or stereo when the channel count is zero.
+		const char *hint = SDL_GetHint(SDL_HINT_AUDIO_CHANNELS);
+		const int channels = hint ? SDL_atoi(hint) : 0;
+		desired.channels = (channels >= 1 && channels <= 8) ? channels : 2;
+	}
+
+	{
+		// Apply s_sdlDevSamps if set.
+		const qboolean set_buffer_hint = s_sdlDevSamps->integer > 0 &&
+			s_sdlDevSamps->integer <= SDL_MAX_UINT16 &&
+			!SDL_GetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES) &&
+			SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, va("%d", s_sdlDevSamps->integer));
+
+		// Open the stream.
+		sdlPlaybackStream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,
+				&desired, SNDDMA_AudioCallback, NULL);
+
+		// Scope s_sdlDevSamps to output only.
+		if (set_buffer_hint)
+			SDL_ResetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES);
+	}
+
+	if (sdlPlaybackStream == NULL)
+	{
+		Com_Printf("SDL_OpenAudioDeviceStream() failed: %s\n", SDL_GetError());
+		SDL_QuitSubSystem(SDL_INIT_AUDIO);
+		return qfalse;
+	}
+
+	sdlPlaybackDevice = SDL_GetAudioStreamDevice(sdlPlaybackStream);
+	// The mixer must produce the stream's input format; SDL converts it for the device.
+	if (!SDL_GetAudioStreamFormat(sdlPlaybackStream, &obtained, NULL))
+	{
+		Com_Printf("SDL_GetAudioStreamFormat() failed: %s\n", SDL_GetError());
+		SDL_DestroyAudioStream(sdlPlaybackStream);
+		sdlPlaybackStream = NULL;
+		sdlPlaybackDevice = 0;
+		SDL_QuitSubSystem(SDL_INIT_AUDIO);
+		return qfalse;
+	}
+#else
 	if(!desired.freq) desired.freq = 22050;
 	desired.format = ((tmp == 16) ? AUDIO_S16SYS : AUDIO_U8);
 
@@ -260,6 +369,7 @@ qboolean SNDDMA_Init(void)
 		SDL_QuitSubSystem(SDL_INIT_AUDIO);
 		return qfalse;
 	}
+#endif
 
 	SNDDMA_PrintAudiospec("SDL_AudioSpec", &obtained);
 
@@ -272,7 +382,12 @@ qboolean SNDDMA_Init(void)
 	//  reasonable...this is why I let the user override.
 	tmp = s_sdlMixSamps->value;
 	if (!tmp)
+#ifdef CMOD_SDL3
+		// Reserve space for 250ms of audio at the mixer rate.
+		tmp = (obtained.freq / 4) * obtained.channels;
+#else
 		tmp = (obtained.samples * obtained.channels) * 10;
+#endif
 
 	// samples must be divisible by number of channels
 	tmp -= tmp % obtained.channels;
@@ -307,23 +422,48 @@ qboolean SNDDMA_Init(void)
 		SDL_AudioSpec spec;
 		SDL_zero(spec);
 		spec.freq = 48000;
+#ifdef CMOD_SDL3
+		spec.format = SDL_AUDIO_S16;
+		spec.channels = 1;
+		sdlCaptureStream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_RECORDING, &spec, NULL, NULL);
+		if (sdlCaptureStream != NULL) {
+			sdlCaptureDevice = SDL_GetAudioStreamDevice(sdlCaptureStream);
+		} else {
+			sdlCaptureDevice = 0;
+		}
+#else
 		spec.format = AUDIO_S16SYS;
 		spec.channels = 1;
 		spec.samples = VOIP_MAX_PACKET_SAMPLES * 4;
 		sdlCaptureDevice = SDL_OpenAudioDevice(NULL, SDL_TRUE, &spec, NULL, 0);
+#endif
 		Com_Printf( "SDL capture device %s.\n",
 				    (sdlCaptureDevice == 0) ? "failed to open" : "opened");
 	}
 
+#ifndef CMOD_SDL3
 	sdlMasterGain = 1.0f;
 #endif
+#endif
 
+#ifdef CMOD_SDL3
+	Com_Printf("Starting SDL audio stream...\n");
+	snd_inited = qtrue;
+	if (!SDL_ResumeAudioDevice(sdlPlaybackDevice)) {
+		Com_Printf("SDL_ResumeAudioDevice() failed: %s\n", SDL_GetError());
+		SNDDMA_Shutdown();
+		return qfalse;
+	}
+#else
 	Com_Printf("Starting SDL audio callback...\n");
 	SDL_PauseAudioDevice(sdlPlaybackDevice, 0);  // start callback.
+#endif
 	// don't unpause the capture device; we'll do that in StartCapture.
 
 	Com_Printf("SDL audio initialized.\n");
+#ifndef CMOD_SDL3
 	snd_inited = qtrue;
+#endif
 	return qtrue;
 }
 
@@ -334,7 +474,20 @@ SNDDMA_GetDMAPos
 */
 int SNDDMA_GetDMAPos(void)
 {
+#ifdef CMOD_SDL3
+	int pos;
+
+	if (sdlPlaybackStream == NULL)
+		return dmapos;
+
+	SDL_LockAudioStream(sdlPlaybackStream);
+	pos = dmapos;
+	SDL_UnlockAudioStream(sdlPlaybackStream);
+
+	return pos;
+#else
 	return dmapos;
+#endif
 }
 
 /*
@@ -344,20 +497,38 @@ SNDDMA_Shutdown
 */
 void SNDDMA_Shutdown(void)
 {
+#ifdef CMOD_SDL3
+	if (sdlPlaybackStream != NULL)
+	{
+		Com_Printf("Closing SDL audio playback stream...\n");
+		SDL_DestroyAudioStream(sdlPlaybackStream);
+		Com_Printf("SDL audio playback stream closed.\n");
+		sdlPlaybackStream = NULL;
+#else
 	if (sdlPlaybackDevice != 0)
 	{
 		Com_Printf("Closing SDL audio playback device...\n");
 		SDL_CloseAudioDevice(sdlPlaybackDevice);
 		Com_Printf("SDL audio playback device closed.\n");
+#endif
 		sdlPlaybackDevice = 0;
 	}
 
 #ifdef USE_SDL_AUDIO_CAPTURE
+#ifdef CMOD_SDL3
+	if (sdlCaptureStream != NULL)
+	{
+		Com_Printf("Closing SDL audio capture stream...\n");
+		SDL_DestroyAudioStream(sdlCaptureStream);
+		Com_Printf("SDL audio capture stream closed.\n");
+		sdlCaptureStream = NULL;
+#else
 	if (sdlCaptureDevice)
 	{
 		Com_Printf("Closing SDL audio capture device...\n");
 		SDL_CloseAudioDevice(sdlCaptureDevice);
 		Com_Printf("SDL audio capture device closed.\n");
+#endif
 		sdlCaptureDevice = 0;
 	}
 #endif
@@ -379,7 +550,12 @@ Send sound to device if buffer isn't really the dma buffer
 */
 void SNDDMA_Submit(void)
 {
+#ifdef CMOD_SDL3
+	if (sdlPlaybackStream != NULL)
+		SDL_UnlockAudioStream(sdlPlaybackStream);
+#else
 	SDL_UnlockAudioDevice(sdlPlaybackDevice);
+#endif
 }
 
 /*
@@ -389,7 +565,13 @@ SNDDMA_BeginPainting
 */
 void SNDDMA_BeginPainting (void)
 {
+#ifdef CMOD_SDL3
+	// SDL holds the stream lock while the audio callback accesses the DMA buffer.
+	if (sdlPlaybackStream != NULL)
+		SDL_LockAudioStream(sdlPlaybackStream);
+#else
 	SDL_LockAudioDevice(sdlPlaybackDevice);
+#endif
 }
 
 
@@ -399,8 +581,13 @@ void SNDDMA_StartCapture(void)
 #ifdef USE_SDL_AUDIO_CAPTURE
 	if (sdlCaptureDevice)
 	{
+#ifdef CMOD_SDL3
+		SDL_ClearAudioStream(sdlCaptureStream);
+		SDL_ResumeAudioDevice(sdlCaptureDevice);
+#else
 		SDL_ClearQueuedAudio(sdlCaptureDevice);
 		SDL_PauseAudioDevice(sdlCaptureDevice, 0);
+#endif
 	}
 #endif
 }
@@ -409,7 +596,11 @@ int SNDDMA_AvailableCaptureSamples(void)
 {
 #ifdef USE_SDL_AUDIO_CAPTURE
 	// divided by 2 to convert from bytes to (mono16) samples.
+#ifdef CMOD_SDL3
+	return sdlCaptureStream ? (SDL_GetAudioStreamAvailable(sdlCaptureStream) / 2) : 0;
+#else
 	return sdlCaptureDevice ? (SDL_GetQueuedAudioSize(sdlCaptureDevice) / 2) : 0;
+#endif
 #else
 	return 0;
 #endif
@@ -419,10 +610,17 @@ void SNDDMA_Capture(int samples, byte *data)
 {
 #ifdef USE_SDL_AUDIO_CAPTURE
 	// multiplied by 2 to convert from (mono16) samples to bytes.
+#ifdef CMOD_SDL3
+	if (sdlCaptureStream)
+	{
+		SDL_GetAudioStreamData(sdlCaptureStream, data, samples * 2);
+	}
+#else
 	if (sdlCaptureDevice)
 	{
 		SDL_DequeueAudio(sdlCaptureDevice, data, samples * 2);
 	}
+#endif
 	else
 #endif
 	{
@@ -435,7 +633,11 @@ void SNDDMA_StopCapture(void)
 #ifdef USE_SDL_AUDIO_CAPTURE
 	if (sdlCaptureDevice)
 	{
+#ifdef CMOD_SDL3
+		SDL_PauseAudioDevice(sdlCaptureDevice);
+#else
 		SDL_PauseAudioDevice(sdlCaptureDevice, 1);
+#endif
 	}
 #endif
 }
@@ -443,7 +645,11 @@ void SNDDMA_StopCapture(void)
 void SNDDMA_MasterGain( float val )
 {
 #ifdef USE_SDL_AUDIO_CAPTURE
+#ifdef CMOD_SDL3
+	SDL_SetAudioStreamGain( sdlPlaybackStream, val );
+#else
 	sdlMasterGain = val;
+#endif
 #endif
 }
 #endif

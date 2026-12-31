@@ -35,6 +35,15 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #		define Sys_LibraryError() dlerror()
 #	endif
 #else
+#ifdef CMOD_SDL3
+#	ifdef USE_INTERNAL_SDL_HEADERS
+#		include "SDL3/SDL.h"
+#		include "SDL3/SDL_loadso.h"
+#	else
+#		include <SDL3/SDL.h>
+#		include <SDL3/SDL_loadso.h>
+#	endif
+#else
 #	ifdef USE_INTERNAL_SDL_HEADERS
 #		include "SDL.h"
 #		include "SDL_loadso.h"
@@ -42,6 +51,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #		include <SDL.h>
 #		include <SDL_loadso.h>
 #	endif
+#endif
 #	define Sys_LoadLibrary(f) SDL_LoadObject(f)
 #	define Sys_UnloadLibrary(h) SDL_UnloadObject(h)
 #	define Sys_LoadFunction(h,fn) SDL_LoadFunction(h,fn)

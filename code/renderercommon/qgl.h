@@ -26,10 +26,18 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #ifndef __QGL_H__
 #define __QGL_H__
 
+#ifdef CMOD_SDL3
+#ifdef USE_INTERNAL_SDL_HEADERS
+#	include "SDL3/SDL_opengl.h"
+#else
+#	include <SDL3/SDL_opengl.h>
+#endif
+#else
 #ifdef USE_INTERNAL_SDL_HEADERS
 #	include "SDL_opengl.h"
 #else
 #	include <SDL_opengl.h>
+#endif
 #endif
 
 extern void (APIENTRYP qglActiveTextureARB) (GLenum texture);

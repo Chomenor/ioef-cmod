@@ -40,10 +40,10 @@ A minimal install for Windows should look something like this:
 
 # Linux Notes
 
-The Linux releases require the SDL 2 library to be installed. On Ubuntu 24 you can use this command:
+The Linux releases require the SDL 3 runtime library to be installed. For example, on Debian 13 you can use this command:
 
 ```
-sudo apt install libsdl2-2.0-0
+sudo apt install libsdl3-0
 ```
 
-Depending on the Linux distribution, the exact command to install this package may vary, and there may be other packages required as well. The package requirements for cMod should generally be the same as for [ioquake3](https://ioquake3.org).
+The exact command and package requirements may vary depending on your Linux distribution.

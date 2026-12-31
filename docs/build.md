@@ -9,7 +9,7 @@ The following methods can be used to build the engine (main game executable). Ge
 ### Building for Windows (Visual Studio)
 
 1) Install Visual Studio Community from [https://visualstudio.microsoft.com/downloads/](https://visualstudio.microsoft.com/downloads/).
-2) Clone the cMod repository using `git clone https://github.com/Chomenor/ioef-cmod.git`, or download the contents in some other way if git isn't available.
+2) Clone the cMod repository using `git clone --recurse-submodules https://github.com/Chomenor/ioef-cmod.git`.
 3) Launch Visual Studio, select "Open a folder", and select the cloned repository location.
 4) In the "Solution Explorer" view, right click the top level folder element, and select "Switch to CMake Targets View"
 5) You should now be able to locate and right click the target object (e.g. client or dedicated server) and select to build it.
@@ -29,7 +29,7 @@ Alternatively:
 
 ```
 pacman -S mingw-w64-x86_64-toolchain mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja git
-git clone https://github.com/Chomenor/ioef-cmod.git
+git clone --recurse-submodules https://github.com/Chomenor/ioef-cmod.git
 cd ioef-cmod
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j$(nproc)
@@ -37,11 +37,11 @@ cmake --build build -j$(nproc)
 
 ### Building for Linux
 
-The following commands have been tested on Ubuntu 24. Package installation may vary on other environments.
+The following commands have been tested on Debian 13. Package installation may vary on other environments.
 
 ```
-sudo apt install git build-essential libsdl2-dev cmake
-git clone https://github.com/Chomenor/ioef-cmod.git
+sudo apt install git build-essential libsdl3-dev cmake
+git clone --recurse-submodules https://github.com/Chomenor/ioef-cmod.git
 cd ioef-cmod
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j$(nproc)
@@ -53,7 +53,7 @@ cmake --build build -j$(nproc)
 2) Run the following commands:
 
 ```
-git clone https://github.com/Chomenor/ioef-cmod.git
+git clone --recurse-submodules https://github.com/Chomenor/ioef-cmod.git
 cd ioef-cmod
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j$(nproc)

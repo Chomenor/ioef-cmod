@@ -24,6 +24,18 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "../qcommon/qcommon.h"
 
 #ifndef DEDICATED
+#ifdef CMOD_SDL3
+#ifdef USE_INTERNAL_SDL_HEADERS
+#	include "SDL3/SDL_version.h"
+#else
+#	include <SDL3/SDL_version.h>
+#endif
+
+// Require a minimum version of SDL
+#define MINSDL_MAJOR 3
+#define MINSDL_MINOR 2
+#define MINSDL_MICRO 0
+#else
 #ifdef USE_INTERNAL_SDL_HEADERS
 #	include "SDL_version.h"
 #else
@@ -37,6 +49,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define MINSDL_PATCH 5
 #else
 #define MINSDL_PATCH 0
+#endif
 #endif
 #endif
 

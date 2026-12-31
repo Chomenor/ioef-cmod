@@ -3691,7 +3691,11 @@ void CL_InitRef( void ) {
 		Com_Error(ERR_FATAL, "Failed to load renderer");
 	}
 
+#ifdef CMOD_SDL3
+	GetRefAPI = (GetRefAPI_t)Sys_LoadFunction(rendererLib, "GetRefAPI");
+#else
 	GetRefAPI = Sys_LoadFunction(rendererLib, "GetRefAPI");
+#endif
 	if(!GetRefAPI)
 	{
 		Com_Error(ERR_FATAL, "Can't load symbol GetRefAPI: '%s'",  Sys_LibraryError());
@@ -3767,6 +3771,9 @@ void CL_InitRef( void ) {
 	ri.FS_CheckFilesFromSamePk3 = FS_CheckFilesFromSamePk3;
 #endif
 
+#ifdef CMOD_SDL_RENDERER_INTERFACE
+	ri.sdl3 = CL_GetSDL3RendererInterface();
+#endif
 	ret = GetRefAPI( REF_API_VERSION, &ri );
 
 #if defined __USEA3D && defined __A3D_GEOM

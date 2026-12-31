@@ -30,7 +30,18 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #if defined( CMOD_GL1_FRAMEBUFFER_GAMMA ) && defined( RENDERER_GL1 )
 #include "../renderergl1/tr_local.h"
+#ifdef CMOD_SDL3
+#ifdef USE_INTERNAL_SDL_HEADERS
+#include "SDL3/SDL.h"
+#else
+#include <SDL3/SDL.h>
+#endif
+#else
 #include "SDL.h"
+#endif
+#ifdef CMOD_SDL_RENDERER_INTERFACE
+#include "sdl/sdl3_renderer_import.h"
+#endif
 
 /* ******************************************************************************** */
 // Framebuffer State

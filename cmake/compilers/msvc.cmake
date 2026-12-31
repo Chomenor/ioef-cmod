@@ -23,7 +23,13 @@ if(ARCH MATCHES "x86_64")
 endif()
 
 # Baseline warnings
-add_compile_options("$<$<COMPILE_LANGUAGE:C>:/W4>")
+if(BUILD_ELITEFORCE)
+    # Use /W4 for cmod targets. SDL sets its own warning level in its subdirectory.
+    set(local_target "$<STREQUAL:$<TARGET_PROPERTY:SOURCE_DIR>,${CMAKE_CURRENT_SOURCE_DIR}>")
+    add_compile_options("$<$<AND:${local_target},$<COMPILE_LANGUAGE:C>>:/W4>")
+else()
+    add_compile_options("$<$<COMPILE_LANGUAGE:C>:/W4>")
+endif()
 
 # C4267: 'var' : conversion from 'size_t' to 'type', possible loss of data
 # There are way too many of these to realistically deal with them

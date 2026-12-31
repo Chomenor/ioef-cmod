@@ -21,7 +21,7 @@ jobs:
       id: extract-library-versions
       run: |
         . misc/lib-versions.sh
-        echo "sdl=${SDL_VERSION}" >> $GITHUB_OUTPUT
+        echo "sdl=${SDL3_VERSION}" >> $GITHUB_OUTPUT
 
   linux:
     name: Linux
@@ -31,8 +31,15 @@ jobs:
     - uses: actions/checkout@v4
     - name: Install Dependencies
       run: |
-        sudo apt-get update
-        sudo apt-get install libsdl2-dev
+        sudo apt install libx11-dev libxext-dev libxrandr-dev \
+          libxcursor-dev libxfixes-dev libxi-dev libxss-dev \
+          libxtst-dev libxkbcommon-dev
+        curl -LO https://github.com/libsdl-org/SDL/releases/download/release-${{ needs.versions.outputs.sdl }}/SDL3-${{ needs.versions.outputs.sdl }}.tar.gz
+        tar zxf SDL3-${{ needs.versions.outputs.sdl }}.tar.gz
+        cd SDL3-${{ needs.versions.outputs.sdl }}
+        cmake -S . -B build
+        cmake --build build
+        sudo cmake --install build
     - name: Compile
       run: |
         cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -51,6 +58,8 @@ jobs:
     needs: versions
     steps:
     - uses: actions/checkout@v4
+      with:
+        submodules: true
     - name: Compile
       run: |
         cmake -S . -B build -G "Visual Studio 17 2022"
@@ -71,6 +80,8 @@ jobs:
     needs: versions
     steps:
     - uses: actions/checkout@v4
+      with:
+        submodules: true
     - name: Compile
       run: |
         cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -91,6 +102,8 @@ jobs:
     needs: versions
     steps:
     - uses: actions/checkout@v4
+      with:
+        submodules: true
     - name: Import Code Signing Certificate
       if: github.ref_name == 'main'
       run: |
@@ -162,8 +175,19 @@ jobs:
     - uses: actions/checkout@v4
     - name: Install Dependencies
       run: |
+        sudo apt install libx11-dev libxext-dev libxrandr-dev \
+          libxcursor-dev libxfixes-dev libxi-dev libxss-dev \
+          libxtst-dev libxkbcommon-dev
+        curl -LO https://github.com/libsdl-org/SDL/releases/download/release-${{ needs.versions.outputs.sdl }}/SDL3-${{ needs.versions.outputs.sdl }}.tar.gz
+        tar zxf SDL3-${{ needs.versions.outputs.sdl }}.tar.gz
+        cd SDL3-${{ needs.versions.outputs.sdl }}
+        cmake -S . -B build
+        cmake --build build
+        sudo cmake --install build
+    - name: Install Dependencies
+      run: |
         sudo apt-get update
-        sudo apt-get install libsdl2-dev zlib1g-dev libjpeg-dev libopenal-dev \
+        sudo apt-get install zlib1g-dev libjpeg-dev libopenal-dev \
           libogg-dev libvorbis-dev libopus-dev libopusfile-dev libcurl4-openssl-dev
     - name: Compile
       run: |
@@ -179,7 +203,15 @@ jobs:
       run: |
         sudo dpkg --add-architecture i386
         sudo apt-get update
-        sudo apt-get install gcc-multilib libsdl2-dev:i386
+        sudo apt-get install gcc-multilib libx11-dev:i386 libxext-dev:i386 libxrandr-dev:i386 \
+          libxcursor-dev:i386 libxfixes-dev:i386 libxi-dev:i386 libxss-dev:i386 \
+          libxtst-dev:i386 libxkbcommon-dev:i386
+        curl -LO https://github.com/libsdl-org/SDL/releases/download/release-${{ needs.versions.outputs.sdl }}/SDL3-${{ needs.versions.outputs.sdl }}.tar.gz
+        tar zxf SDL3-${{ needs.versions.outputs.sdl }}.tar.gz
+        cd SDL3-${{ needs.versions.outputs.sdl }}
+        cmake -S . -B build -DCMAKE_C_FLAGS="-m32"
+        cmake --build build
+        sudo cmake --install build
     - name: Compile
       run: |
         cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="-m32 -msse -msse2"
@@ -194,7 +226,14 @@ jobs:
       uses: vmactions/freebsd-vm@v1
       with:
         prepare: |
-          pkg install -y cmake ninja devel/sdl20
+          pkg install -y cmake ninja
+          pkg install -y curl xorgproto libX11 libXext libXrandr libXcursor libXinerama libXi libXScrnSaver libXtst
+          curl -LO https://github.com/libsdl-org/SDL/releases/download/release-${{ needs.versions.outputs.sdl }}/SDL3-${{ needs.versions.outputs.sdl }}.tar.gz
+          tar zxf SDL3-${{ needs.versions.outputs.sdl }}.tar.gz
+          cd SDL3-${{ needs.versions.outputs.sdl }}
+          cmake -S . -B build
+          cmake --build build
+          cmake --install build
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build
@@ -208,7 +247,14 @@ jobs:
       uses: vmactions/openbsd-vm@v1
       with:
         prepare: |
-          pkg_add cmake ninja sdl2
+          pkg_add cmake ninja
+          pkg_add curl
+          curl -LO https://github.com/libsdl-org/SDL/releases/download/release-${{ needs.versions.outputs.sdl }}/SDL3-${{ needs.versions.outputs.sdl }}.tar.gz
+          tar zxf SDL3-${{ needs.versions.outputs.sdl }}.tar.gz
+          cd SDL3-${{ needs.versions.outputs.sdl }}
+          cmake -S . -B build
+          cmake --build build
+          cmake --install build
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build
