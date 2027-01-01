@@ -1996,6 +1996,7 @@ const special_cvar_t specials[] = {
 	{ "r_modeFullscreen", "-2", CVARTYPE_GRAPHICS, FLAGS_RESTRICTED },
 	{ "r_customWidthFullscreen", NULL, CVARTYPE_GRAPHICS, FLAGS_RESTRICTED },
 	{ "r_customHeightFullscreen", NULL, CVARTYPE_GRAPHICS, FLAGS_RESTRICTED },
+	{ "r_highDpi", "0", CVARTYPE_GRAPHICS, FLAGS_RESTRICTED },
 	{ "r_picmip", "0", CVARTYPE_GRAPHICS, FLAGS_PERSISTENT },
 	{ "r_dynamiclight", "1", CVARTYPE_GRAPHICS, FLAGS_PERSISTENT },
 	{ "r_ext_compress_textures", "0", CVARTYPE_GRAPHICS, FLAGS_PERSISTENT },

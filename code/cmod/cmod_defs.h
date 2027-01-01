@@ -181,6 +181,13 @@
 #define CMOD_RESOLUTION_HANDLING
 #endif
 
+// [FEATURE] Adds r_highDpi cvar to prefer the full resolution of high-dpi monitors
+// on Mac and Wayland without upscaling.
+// AI USE: AI generated (~70%)
+#if defined( ENABLE_AI_FEATURES ) && defined( CMOD_SDL3 )
+#define CMOD_HIGH_DPI
+#endif
+
 // [FEATURE] Support scaling console/chat font with display resolution (controlled by cmod_font_scaling cvar)
 #define CMOD_FONT_SCALING
 

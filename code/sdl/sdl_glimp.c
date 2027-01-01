@@ -69,6 +69,9 @@ cvar_t *r_allowResize; // make window resizable
 cvar_t *r_centerWindow;
 cvar_t *r_sdlDriver;
 cvar_t *r_preferOpenGLES;
+#ifdef CMOD_HIGH_DPI
+static cvar_t *r_highDpi;
+#endif
 #ifdef CMOD_RESOLUTION_HANDLING
 extern cvar_t *r_customPixelAspect;
 cvar_t *r_modeFullscreen;
@@ -627,6 +630,12 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 	if ( r_allowResize->integer )
 		flags |= SDL_WINDOW_RESIZABLE;
 
+#ifdef CMOD_HIGH_DPI
+	if ( r_highDpi->integer ) {
+		flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
+	}
+#endif
+
 #ifdef CMOD_SDL3
 	// Prefer the existing window's display, then fall back to the primary display.
 	if( SDL_window != NULL )
@@ -776,8 +785,13 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 		float requestedRefresh = ri.Cvar_VariableIntegerValue( "r_displayRefresh" );
 
 		// Use a complete SDL mode, accepting supported dimensions larger than requested.
+#ifdef CMOD_HIGH_DPI
+		if( !SDL_GetClosestFullscreenDisplayMode( display, glConfig.vidWidth, glConfig.vidHeight,
+				requestedRefresh, r_highDpi->integer != 0, &fullscreenMode ) )
+#else
 		if( !SDL_GetClosestFullscreenDisplayMode( display, glConfig.vidWidth, glConfig.vidHeight,
 				requestedRefresh, false, &fullscreenMode ) )
+#endif
 		{
 			ri.Printf( PRINT_WARNING, "SDL_GetClosestFullscreenDisplayMode() failed for %dx%d at %g Hz: %s\n",
 					glConfig.vidWidth, glConfig.vidHeight, requestedRefresh, SDL_GetError() );
@@ -1559,6 +1573,9 @@ void GLimp_Init( qboolean fixedFunction )
 	r_allowResize = ri.Cvar_Get( "r_allowResize", "0", CVAR_ARCHIVE | CVAR_LATCH );
 	r_centerWindow = ri.Cvar_Get( "r_centerWindow", "0", CVAR_ARCHIVE | CVAR_LATCH );
 	r_preferOpenGLES = ri.Cvar_Get( "r_preferOpenGLES", "-1", CVAR_ARCHIVE | CVAR_LATCH );
+#ifdef CMOD_HIGH_DPI
+	r_highDpi = ri.Cvar_Get( "r_highDpi", "0", CVAR_ARCHIVE | CVAR_LATCH );
+#endif
 
 	if( ri.Cvar_VariableIntegerValue( "com_abnormalExit" ) )
 	{

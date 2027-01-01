@@ -29,6 +29,10 @@ The brightness settings can be accessed through the menu via `Configure -> Video
 
 ## Display Settings
 
+- r_highDpi: Prefer using the full resolution of high-dpi monitors on certain platforms (e.g. Mac and Wayland) without upscaling.
+  - 0 (default): Disabled. May improve framerate on some systems.
+  - 1: Enabled. May improve graphics quality on some systems.
+
 - r_mode: Window size when display is in windowed mode.
   - -1 (default): Custom size specified by r_customWidth and r_customHeight cvars.
   - 0 and above: Legacy preset size, e.g. 3 = 640x480.
