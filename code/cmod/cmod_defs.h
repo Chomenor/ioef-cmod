@@ -341,6 +341,16 @@
 // may either close the console or add a junk character to the input line.
 #define CMOD_CONSOLE_KEY_DELAYED_TEXT_FIX
 
+// [TWEAK] Enable text input for console, chat, and UI, but not normal gameplay, as is apparently
+// recommended under SDL3, to avoid potential issues such as keys that are part of a compose
+// sequence not working ingame. Disables 0x character codes in cl_consoleKeys from toggling the
+// console, but since there are multiple other console triggers (cl_consoleKeys key names, grave
+// key scancode, shift+esc) most players shouldn't notice a difference.
+// AI USE: AI generated (~90%)
+#if defined( CMOD_SDL3 ) && defined( ENABLE_AI_FEATURES )
+#define CMOD_SELECTIVE_TEXT_INPUT
+#endif
+
 // [BUGFIX] Extra checks for potential issues involving console opening/closing.
 // Not sure if this is actually useful, but it shouldn't hurt.
 #define CMOD_CONSOLE_KEY_SANITY_CHECKS

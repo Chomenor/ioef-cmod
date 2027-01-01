@@ -1554,7 +1554,11 @@ static void IN_ProcessEvents( void )
 							if( IN_IgnoreTextConsoleKey( utf32 ) )
 								continue;
 #endif
+#ifdef CMOD_SELECTIVE_TEXT_INPUT
+							if( in_forceTextInput->integer && IN_IsConsoleKey( 0, utf32 ) )
+#else
 							if( IN_IsConsoleKey( 0, utf32 ) )
+#endif
 							{
 								Com_QueueEvent( in_eventTime, SE_KEY, K_CONSOLE, qtrue, 0, NULL );
 								Com_QueueEvent( in_eventTime, SE_KEY, K_CONSOLE, qfalse, 0, NULL );
@@ -1794,6 +1798,27 @@ static void IN_ProcessEvents( void )
 	}
 }
 
+#ifdef CMOD_SELECTIVE_TEXT_INPUT
+static void IN_UpdateTextInput( void )
+{
+	const qboolean wantTextInput = in_forceTextInput->integer ||
+		clc.state != CA_ACTIVE || Key_GetCatcher( ) != 0;
+
+	if( !SDL_window || SDL_TextInputActive( SDL_window ) == wantTextInput )
+		return;
+
+#ifdef CMOD_CONSOLE_KEY_DELAYED_TEXT_FIX
+	// Only suppress delayed characters within the same text input session.
+	ignoreTextConsoleKey = qfalse;
+#endif
+
+	if( wantTextInput )
+		SDL_StartTextInput( SDL_window );
+	else
+		SDL_StopTextInput( SDL_window );
+}
+#endif
+
 /*
 ===============
 IN_Frame
@@ -1802,6 +1827,10 @@ IN_Frame
 void IN_Frame( void )
 {
 	qboolean loading;
+
+#ifdef CMOD_SELECTIVE_TEXT_INPUT
+	IN_UpdateTextInput( );
+#endif
 
 	IN_JoyMove( );
 
@@ -1886,7 +1915,11 @@ void IN_Init( void *windowData )
 #endif
 
 #ifdef CMOD_SDL3
+#ifdef CMOD_SELECTIVE_TEXT_INPUT
+	IN_UpdateTextInput( );
+#else
 	SDL_StartTextInput( SDL_window );
+#endif
 #else
 	SDL_StartTextInput( );
 #endif

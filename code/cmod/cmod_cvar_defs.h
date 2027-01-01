@@ -33,6 +33,11 @@ CVAR_DEF(cmod_font_scaling, "0.5", CVAR_ARCHIVE)
 CVAR_DEF(cmod_console_mode, "1", CVAR_ARCHIVE)
 #endif
 
+#ifdef CMOD_SELECTIVE_TEXT_INPUT
+// needed to support 0x text character triggers in cl_consoleKeys
+CVAR_DEF( in_forceTextInput, "0", CVAR_ARCHIVE )
+#endif
+
 #ifdef CMOD_MOUSE_WARPING_OPTION
 CVAR_DEF(in_mouse_warping, "0", CVAR_ARCHIVE);
 #endif
