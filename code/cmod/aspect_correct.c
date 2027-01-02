@@ -177,6 +177,25 @@ void AspectCorrect_OnVmCreate( const char *module, const fsc_file_t *sourceFile 
 	}
 }
 
+#if defined( CMOD_FAST_RESIZE ) || defined( CMOD_FREE_MENU_CURSOR )
+/*
+================
+AspectCorrect_ModuleActive
+
+The module always uses virtual coordinates when this mode is active.
+================
+*/
+qboolean AspectCorrect_ModuleActive( vmType_t vm_type ) {
+	if ( vm_type == VM_UI ) {
+		return asc.uiEnabled;
+	}
+	if ( vm_type == VM_CGAME ) {
+		return asc.cgameEnabled;
+	}
+	return qfalse;
+}
+#endif
+
 /*
 ================
 AspectCorrect_AdjustFrom640

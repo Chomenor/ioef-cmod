@@ -42,6 +42,12 @@ typedef enum {
 #ifdef CMOD_SUPPORT_STATUS_SCORES_OVERRIDE
 	VMEXT_STATUS_SCORES_OVERRIDE_SET_ARRAY,
 #endif
+#ifdef CMOD_FAST_RESIZE
+	VMEXT_GET_RESOLUTION,
+#endif
+#ifdef CMOD_FREE_MENU_CURSOR
+	VMEXT_UPDATE_MENU_CURSOR,
+#endif
 
 	VMEXT_FUNCTION_COUNT
 } vmext_function_id_t;
@@ -141,6 +147,9 @@ static qboolean VMExt_CheckGetString( const char *command, char *buffer, unsigne
 
 			// Indicates that the UI can use more modern settings for the "video options" templates in the video data menu.
 			{ "ui_modern_video_templates", "1" },
+#ifdef CMOD_FAST_FULLSCREEN_SWITCH
+			{ "ui_fullscreen_switch_button", "1" },
+#endif
 		};
 
 		for ( i = 0; i < ARRAY_LEN( keys ); ++i ) {
@@ -244,7 +253,7 @@ Handles GetValue calls returning extended functions.
 Returns trap id on success, -1 otherwise.
 ==================
 */
-static int VMExt_CheckGetFunction( const char *command ) {
+static int VMExt_CheckGetFunction( const char *command, vmType_t vm_type ) {
 #ifdef CMOD_SERVER_BROWSER_SUPPORT
 	if ( !Q_stricmp( command, "trap_lan_serverstatus_ext" ) )
 		return VMEXT_LAN_SERVERSTATUS_EXT;
@@ -256,6 +265,16 @@ static int VMExt_CheckGetFunction( const char *command ) {
 #ifdef CMOD_SUPPORT_STATUS_SCORES_OVERRIDE
 	if ( !Q_stricmp( command, "trap_status_scores_override_set_array" ) )
 		return VMEXT_STATUS_SCORES_OVERRIDE_SET_ARRAY;
+#endif
+#ifdef CMOD_FAST_RESIZE
+	if ( ( vm_type == VM_UI || vm_type == VM_CGAME ) && !Q_stricmp( command, "trap_get_resolution" ) ) {
+		return VMEXT_GET_RESOLUTION;
+	}
+#endif
+#ifdef CMOD_FREE_MENU_CURSOR
+	if ( vm_type == VM_UI && !Q_stricmp( command, "trap_update_menu_cursor" ) ) {
+		return VMEXT_UPDATE_MENU_CURSOR;
+	}
 #endif
 
 	return -1;
@@ -293,7 +312,7 @@ qboolean VMExt_HandleVMSyscall( intptr_t *args, vmType_t vm_type, vm_t *vm, intp
 		if ( VMExt_CheckGetString( command, buffer, size, vm_type ) ) {
 			*retval = 1;
 		} else {
-			function_id = VMExt_CheckGetFunction( command );
+			function_id = VMExt_CheckGetFunction( command, vm_type );
 			if ( function_id >= 0 ) {
 				Com_sprintf( buffer, size, "%i", VMEXT_TRAP_OFFSET + function_id );
 				*retval = 1;
@@ -330,6 +349,26 @@ qboolean VMExt_HandleVMSyscall( intptr_t *args, vmType_t vm_type, vm_t *vm, intp
 		if ( function_id == VMEXT_STATUS_SCORES_OVERRIDE_SET_ARRAY ) {
 			SV_StatusScoresOverride_SetArray( VMA(1), args[2] );
 			*retval = qtrue;
+			return qtrue;
+		}
+#endif
+#ifdef CMOD_FAST_RESIZE
+		if ( function_id == VMEXT_GET_RESOLUTION && ( vm_type == VM_UI || vm_type == VM_CGAME ) ) {
+#ifdef CMOD_VM_BOUNDS_CHECKS
+			VM_CHECKBOUNDS( vm, args[1], sizeof( int ) );
+			VM_CHECKBOUNDS( vm, args[2], sizeof( int ) );
+#endif
+			Stef_FastResize_GetResolution( vm_type, VMA(1), VMA(2) );
+			*retval = qtrue;
+			return qtrue;
+		}
+#endif
+#ifdef CMOD_FREE_MENU_CURSOR
+		if ( function_id == VMEXT_UPDATE_MENU_CURSOR && vm_type == VM_UI ) {
+#ifdef CMOD_VM_BOUNDS_CHECKS
+			VM_CHECKBOUNDS2( vm, args[7], args[8], sizeof( float ) );
+#endif
+			*retval = Stef_MenuCursor_Update( args[1], VMA(2), VMF(3), VMF(4), VMF(5), VMF(6), VMA(7), VMA(8) );
 			return qtrue;
 		}
 #endif

@@ -1302,7 +1302,12 @@ void CL_ShutdownAll(qboolean shutdownRef)
 	if(shutdownRef)
 		CL_ShutdownRef();
 	else if(re.Shutdown)
+#ifdef CMOD_FAST_RESIZE
+		// An interrupted resize restart can leave the GL context unsafe to reuse.
+		re.Shutdown( Stef_WindowHandling_ResizeRestartRequired() );
+#else
 		re.Shutdown(qfalse);		// don't destroy window or context
+#endif
 
 	cls.uiStarted = qfalse;
 	cls.cgameStarted = qfalse;
@@ -3368,7 +3373,11 @@ void CL_Frame ( int msec ) {
 			cls.realFrametime = msec;
 			cls.frametime = msec;
 			cls.realtime += cls.frametime;
+#ifdef CMOD_WINDOW_HANDLING
+			Stef_WindowHandling_UpdateScreen();
+#else
 			SCR_UpdateScreen();
+#endif
 			S_Update();
 			Con_RunConsole();
 			cls.framecount++;
@@ -3469,7 +3478,11 @@ void CL_Frame ( int msec ) {
 	CL_SetCGameTime();
 
 	// update the screen
+#ifdef CMOD_WINDOW_HANDLING
+	Stef_WindowHandling_UpdateScreen();
+#else
 	SCR_UpdateScreen();
+#endif
 
 	// update audio
 	S_Update();
@@ -3771,6 +3784,11 @@ void CL_InitRef( void ) {
 	ri.FS_CheckFilesFromSamePk3 = FS_CheckFilesFromSamePk3;
 #endif
 
+#ifdef CMOD_WINDOW_HANDLING
+	ri.Stef_WindowHandling_OnGlimpInit = Stef_WindowHandling_OnGlimpInit;
+	ri.Stef_WindowHandling_OnGlimpShutdown = Stef_WindowHandling_OnGlimpShutdown;
+#endif
+
 #ifdef CMOD_SDL_RENDERER_INTERFACE
 	ri.sdl3 = CL_GetSDL3RendererInterface();
 #endif
@@ -3999,6 +4017,10 @@ void CL_Init( void ) {
 #ifdef ELITEFORCE
 	clc.lastPacketTime = 0;
 	clc.lastPacketSentTime = -9999;
+#endif
+
+#ifdef CMOD_WINDOW_HANDLING
+	Stef_WindowHandling_OnClientInit();
 #endif
 
 	CL_InitInput ();
@@ -4297,6 +4319,10 @@ void CL_Shutdown(char *finalmsg, qboolean disconnect, qboolean quit)
 
 	Com_Memset( &cls, 0, sizeof( cls ) );
 	Key_SetCatcher( 0 );
+
+#ifdef CMOD_WINDOW_HANDLING
+	Stef_WindowHandling_OnClientShutdown();
+#endif
 
 	Com_Printf( "-----------------------\n" );
 

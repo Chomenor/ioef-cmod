@@ -26,6 +26,10 @@ void Stef_RendererMiscInit( void );
 void Stef_RendererMiscShutdown( void );
 void Stef_BrightnessPrintInfo( void );
 
+#ifdef CMOD_FREE_MENU_CURSOR
+byte *Stef_LoadCursorImage( const char *name, int *width, int *height );
+#endif
+
 #ifdef CMOD_BRIGHTNESS_CORE
 extern unsigned char s_gammatable[256];
 void Stef_BrightnessInit( void );

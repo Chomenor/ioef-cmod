@@ -110,6 +110,9 @@ void cmod_debug_get_console(cmod_stream_t *stream);
 #endif
 
 #ifdef CMOD_ENGINE_ASPECT_CORRECT
+#if defined( CMOD_FAST_RESIZE ) || defined( CMOD_FREE_MENU_CURSOR )
+qboolean AspectCorrect_ModuleActive( vmType_t vm_type );
+#endif
 void AspectCorrect_OnVmCreate( const char *module, const fsc_file_t *sourceFile );
 qboolean AspectCorrect_OnCgameSyscall( intptr_t *args, intptr_t *retval );
 qboolean AspectCorrect_OnUISyscall( intptr_t *args, intptr_t *retval );
@@ -179,4 +182,33 @@ void AssetCheck_RegisterCommands( void );
 
 #ifdef CMOD_NEW_MEMORY_ALLOC
 void *Hunk_AllocSensitive( int size, char *label, char *file, int line );
+#endif
+
+#ifdef CMOD_WINDOW_HANDLING
+typedef struct {
+	qboolean grabCursor;
+	qboolean showCursor;	// only applies when grabCursor = false
+} window_handling_frame_output_t;
+
+struct windowHandlingShared_s;
+
+window_handling_frame_output_t Stef_WindowHandling_OnInputFrame( qboolean loading );
+void Stef_WindowHandling_UpdateScreen( void );
+void Stef_WindowHandling_OnVMCreate( const char *module );
+qboolean Stef_WindowHandling_OnEvent( void *event );
+void Stef_WindowHandling_OnGlimpInit( struct windowHandlingShared_s *shared );
+void Stef_WindowHandling_OnGlimpShutdown( void );
+void Stef_WindowHandling_OnClientInit( void );
+void Stef_WindowHandling_OnClientShutdown( void );
+#endif
+
+#ifdef CMOD_FAST_RESIZE
+qboolean Stef_WindowHandling_ResizeRestartRequired( void );
+void Stef_FastResize_GetResolution( vmType_t vm_type, int *width, int *height );
+#endif
+
+#ifdef CMOD_FREE_MENU_CURSOR
+qboolean IN_MouseAvailable( void );
+int Stef_MenuCursor_Update( int requestFlags, const char *image, float width, float height,
+		float hotX, float hotY, float *x, float *y );
 #endif

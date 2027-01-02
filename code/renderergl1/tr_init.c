@@ -1506,6 +1506,44 @@ void RE_EndRegistration( void ) {
 }
 
 
+#ifdef CMOD_FAST_RESIZE
+/*
+=============
+R_ResizeRenderer
+
+Called only between frames. On RESIZE_SUCCESS, glConfig matches the requested
+drawable size. Both failure results leave glConfig unchanged.
+
+RESIZE_FAILED means the renderer can still use the previous size. The engine
+restarts video only if the requested size stays the same for the full delay.
+
+RESIZE_RESTART_REQUIRED means the renderer could not restore its previous
+state. CL_Frame must restart video immediately before drawing again.
+=============
+*/
+resizeResult_t R_ResizeRenderer( int width, int height ) {
+	if ( !tr.registered || width <= 0 || height <= 0 ) {
+		return RESIZE_FAILED;
+	}
+	if ( width != glConfig.vidWidth || height != glConfig.vidHeight ) {
+		R_IssuePendingRenderCommands();
+#ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
+		if ( tr.framebuffer_active ) {
+			resizeResult_t result = framebuffer_resize( width, height );
+			if ( result != RESIZE_SUCCESS ) {
+				return result;
+			}
+		}
+#endif
+		glConfig.vidWidth = width;
+		glConfig.vidHeight = height;
+		glConfig.windowAspect = (float)width / (float)height;
+		backEnd.projection2D = qfalse;
+	}
+	return RESIZE_SUCCESS;
+}
+#endif
+
 /*
 @@@@@@@@@@@@@@@@@@@@@
 GetRefAPI

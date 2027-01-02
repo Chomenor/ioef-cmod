@@ -1690,6 +1690,9 @@ void RB_CalcDiffuseColor_altivec( unsigned char *colors );
 #ifdef CMOD_GL1_FRAMEBUFFER_GAMMA
 void framebuffer_shutdown(void);
 void framebuffer_init(void);
+#ifdef CMOD_FAST_RESIZE
+resizeResult_t framebuffer_resize(int width, int height);
+#endif
 void framebuffer_begin_frame(void);
 void framebuffer_render(void);
 void framebuffer_read_pixels(int x, int y, int width, int height, byte *pixels);

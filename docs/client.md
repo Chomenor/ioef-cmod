@@ -29,9 +29,17 @@ The brightness settings can be accessed through the menu via `Configure -> Video
 
 ## Display Settings
 
+- r_borderlessFullscreen: Preferred fullscreen mode. May affect compatibility with capture/overlay software.
+  - 0 (default on Windows): Exclusive fullscreen.
+  - 1 (default on Mac/Linux): Borderless fullscreen.
+
 - r_highDpi: Prefer using the full resolution of high-dpi monitors on certain platforms (e.g. Mac and Wayland) without upscaling.
   - 0 (default): Disabled. May improve framerate on some systems.
   - 1: Enabled. May improve graphics quality on some systems.
+
+- r_restoreWindowPosition: Remember monitor and window position from last time game was running.
+  - 0: Use default position and monitor on each startup.
+  - 1 (default): Try to restore position from previous session.
 
 - r_mode: Window size when display is in windowed mode.
   - -1 (default): Custom size specified by r_customWidth and r_customHeight cvars.

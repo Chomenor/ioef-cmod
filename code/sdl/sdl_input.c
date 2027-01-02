@@ -83,6 +83,17 @@ static SDL_Window *SDL_window = NULL;
 
 #define CTRL(a) ((a)-'a'+1)
 
+#ifdef CMOD_FREE_MENU_CURSOR
+/*
+===============
+IN_MouseAvailable
+===============
+*/
+qboolean IN_MouseAvailable( void ) {
+	return mouseAvailable;
+}
+#endif
+
 /*
 ===============
 IN_PrintKey
@@ -1440,6 +1451,11 @@ static void IN_ProcessEvents( void )
 
 	while( SDL_PollEvent( &e ) )
 	{
+#ifdef CMOD_WINDOW_HANDLING
+		if ( Stef_WindowHandling_OnEvent( &e ) ) {
+			continue;
+		}
+#endif
 		switch( e.type )
 		{
 #ifdef CMOD_SDL3
@@ -1837,6 +1853,16 @@ void IN_Frame( void )
 	// If not DISCONNECTED (main menu) or ACTIVE (in game), we're loading
 	loading = ( clc.state != CA_DISCONNECTED && clc.state != CA_ACTIVE );
 
+#ifdef CMOD_WINDOW_HANDLING
+	{
+		window_handling_frame_output_t whOutput = Stef_WindowHandling_OnInputFrame( loading );
+		if ( whOutput.grabCursor ) {
+			IN_ActivateMouse( cls.glconfig.isFullscreen );
+		} else {
+			IN_DeactivateMouse( !whOutput.showCursor );
+		}
+	}
+#else
 	// update isFullscreen since it might of changed since the last vid_restart
 	cls.glconfig.isFullscreen = Cvar_VariableIntegerValue( "r_fullscreen" ) != 0;
 
@@ -1857,6 +1883,7 @@ void IN_Frame( void )
 	}
 	else
 		IN_ActivateMouse( cls.glconfig.isFullscreen );
+#endif
 
 	IN_ProcessEvents( );
 

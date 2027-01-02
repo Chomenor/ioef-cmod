@@ -44,6 +44,18 @@ struct cmod_sdl3_renderer_s;
 const struct cmod_sdl3_renderer_s *CL_GetSDL3RendererInterface( void );
 #endif
 
+#ifdef CMOD_WINDOW_HANDLING
+typedef struct windowHandlingShared_s windowHandlingShared_t;
+#endif
+
+#ifdef CMOD_FAST_RESIZE
+typedef enum {
+	RESIZE_FAILED,           // The previous size is still usable, so the engine can delay the restart.
+	RESIZE_SUCCESS,
+	RESIZE_RESTART_REQUIRED  // Previous state lost. Stop drawing until video is restarted.
+} resizeResult_t;
+#endif
+
 //
 // these are the functions exported by the refresh module
 //
@@ -208,6 +220,10 @@ typedef struct {
 	char *(*FS_ReadShader)( const fsc_shader_t *shader );
 	const char *(*FS_GetFileExtension)( const fsc_file_t *file );
 	qboolean (*FS_CheckFilesFromSamePk3)( const fsc_file_t *file1, const fsc_file_t *file2 );
+#endif
+#ifdef CMOD_WINDOW_HANDLING
+	void	(*Stef_WindowHandling_OnGlimpInit)( windowHandlingShared_t *shared );
+	void	(*Stef_WindowHandling_OnGlimpShutdown)( void );
 #endif
 #ifdef CMOD_SDL_RENDERER_INTERFACE
 	const struct cmod_sdl3_renderer_s *sdl3;

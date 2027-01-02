@@ -581,6 +581,12 @@ void SCR_UpdateScreen( void ) {
 		return;				// not initialized yet
 	}
 
+#ifdef CMOD_FAST_RESIZE
+	if ( Stef_WindowHandling_ResizeRestartRequired() ) {
+		return;
+	}
+#endif
+
 	if ( ++recursive > 2 ) {
 		Com_Error( ERR_FATAL, "SCR_UpdateScreen: recursively called" );
 	}

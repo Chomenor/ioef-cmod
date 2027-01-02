@@ -176,6 +176,10 @@ void		GLimp_EndFrame( void );
 void		GLimp_LogComment( char *comment );
 void		GLimp_Minimize(void);
 
+#ifdef CMOD_FAST_RESIZE
+resizeResult_t R_ResizeRenderer( int width, int height );
+#endif
+
 #ifdef CMOD_BRIGHTNESS_CORE
 qboolean	GLimp_SetGamma( unsigned char red[256],
 #else

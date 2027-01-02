@@ -960,6 +960,10 @@ void CL_InitCGame( void ) {
 
 	Com_Printf( "CL_InitCGame: %5.2f seconds\n", (t2-t1)/1000.0 );
 
+#ifdef CMOD_FAST_RESIZE
+	// A video restart from an earlier frame may still be pending.
+	if ( !Stef_WindowHandling_ResizeRestartRequired() )
+#endif
 	// have the renderer touch all its images, so they are present
 	// on the card even if the driver does deferred loading
 	re.EndRegistration();

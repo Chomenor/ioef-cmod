@@ -43,6 +43,10 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "../sys/sys_local.h"
 #include "sdl_icon.h"
 
+#ifdef CMOD_WINDOW_HANDLING
+#include "../cmod/window_handling_glimp.h"
+static windowHandlingShared_t whShared;
+#endif
 #ifdef CMOD_SDL_RENDERER_INTERFACE
 #include "../cmod/sdl/sdl3_renderer_import.h"
 #endif
@@ -77,6 +81,9 @@ extern cvar_t *r_customPixelAspect;
 cvar_t *r_modeFullscreen;
 cvar_t *r_customWidthFullscreen;
 cvar_t *r_customHeightFullscreen;
+#endif
+#ifdef CMOD_CLAMP_WINDOW_SIZE
+cvar_t *r_clampWindowSize;
 #endif
 
 int qglMajorVersion, qglMinorVersion;
@@ -135,6 +142,9 @@ GLimp_Shutdown
 */
 void GLimp_Shutdown( void )
 {
+#ifdef CMOD_WINDOW_HANDLING
+	ri.Stef_WindowHandling_OnGlimpShutdown();
+#endif
 	ri.IN_Shutdown();
 
 #ifdef CMOD_GLIMP_SHUTDOWN_FIX
@@ -514,7 +524,9 @@ static void GLimp_ClearProcAddresses( void ) {
 // Arbitrary value passed from GLimp_Init through to GLimp_GetDisplaySizeForMode
 // indicating to use the separate windowed/fullscreen cvars to select mode.
 // Internal use only (not used for cvars or configs).
+#ifndef CMOD_WINDOW_HANDLING
 #define R_MODE_AUTO -10
+#endif
 
 /*
 ===============
@@ -573,6 +585,26 @@ static qboolean GLimp_GetDisplaySizeForMode( int mode, qboolean fullscreen, int 
 		}
 	}
 
+#ifdef CMOD_CLAMP_WINDOW_SIZE
+	if ( display && !fullscreen && r_clampWindowSize->integer ) {
+		const int decorationAllowance = 50;
+		SDL_Rect usableBounds;
+		qboolean hasUsableBounds = SDL_GetDisplayUsableBounds( display, &usableBounds );
+		if ( hasUsableBounds && usableBounds.w > 0 && usableBounds.h > 0 ) {
+			int oldWidth = *widthOut;
+			int oldHeight = *heightOut;
+			*widthOut = MIN( oldWidth, usableBounds.w - decorationAllowance );
+			*widthOut = MAX( *widthOut, 320 );
+			*heightOut = MIN( oldHeight, usableBounds.h - decorationAllowance );
+			*heightOut = MAX( *heightOut, 240 );
+			if ( oldWidth != *widthOut || oldHeight != *heightOut ) {
+				Com_Printf( "Clamping window size %ix%i to %ix%i. Set r_clampWindowSize to 0 to disable.\n",
+					oldWidth, oldHeight, *widthOut, *heightOut );
+			}
+		}
+	}
+#endif
+
 	// This aspect value is theoretically accessible to the cgame and ui but doesn't
 	// seem to be used for anything in EF in practice.
 	if ( mode == -1 ) {
@@ -624,6 +656,9 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 	int windowedWidth;
 	int windowedHeight;
 #endif
+#ifdef CMOD_WINDOW_HANDLING
+	qboolean borderless = qfalse;
+#endif
 
 	ri.Printf( PRINT_ALL, "Initializing OpenGL display\n");
 
@@ -637,6 +672,10 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 #endif
 
 #ifdef CMOD_SDL3
+#ifdef CMOD_WINDOW_HANDLING
+	// Let the window handling module determine the display
+	display = whShared.WH_GetInitDisplay();
+#else
 	// Prefer the existing window's display, then fall back to the primary display.
 	if( SDL_window != NULL )
 	{
@@ -651,6 +690,7 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 		if( !display )
 			ri.Printf( PRINT_WARNING, "SDL_GetPrimaryDisplay() failed: %s\n", SDL_GetError() );
 	}
+#endif
 
 	if( display )
 	{
@@ -782,6 +822,12 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 	glConfig.displayFrequency = 0;
 	if( fullscreen )
 	{
+#ifdef CMOD_WINDOW_HANDLING
+		if ( !whShared.WH_SelectFullscreenMode( display, glConfig.vidWidth, glConfig.vidHeight,
+				&fullscreenMode, &borderless, qtrue ) ) {
+			return RSERR_INVALID_FULLSCREEN;
+		}
+#else
 		float requestedRefresh = ri.Cvar_VariableIntegerValue( "r_displayRefresh" );
 
 		// Use a complete SDL mode, accepting supported dimensions larger than requested.
@@ -801,6 +847,7 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 		ri.Printf( PRINT_ALL, "Fullscreen mode: requested %dx%d at %g Hz, using %dx%d at %g Hz\n",
 				glConfig.vidWidth, glConfig.vidHeight, requestedRefresh,
 				fullscreenMode.w, fullscreenMode.h, fullscreenMode.refresh_rate );
+#endif
 
 		if ( glConfig.vidWidth != fullscreenMode.w || glConfig.vidHeight != fullscreenMode.h ) {
 			glConfig.vidWidth = fullscreenMode.w;
@@ -820,6 +867,15 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 #endif
 #endif
 
+#ifdef CMOD_RESTORE_WINDOW_POSITION
+	// Determine placement based on saved position if available
+	whShared.WH_GetInitWindowPosition( display, windowedWidth, windowedHeight, &x, &y, &flags );
+
+	// Don't try to maximize in the recovery fallback mode.
+	if ( mode == 3 ) {
+		flags &= ~SDL_WINDOW_MAXIMIZED;
+	}
+#else
 	// Center window
 	if( r_centerWindow->integer && !fullscreen )
 	{
@@ -830,6 +886,7 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 		y = ( desktopMode.h / 2 ) - ( glConfig.vidHeight / 2 );
 #endif
 	}
+#endif
 
 	// Destroy existing state if it exists
 	if( SDL_glContext != NULL )
@@ -845,8 +902,10 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 
 	if( SDL_window != NULL )
 	{
+#ifndef CMOD_WINDOW_HANDLING
 		SDL_GetWindowPosition( SDL_window, &x, &y );
 		ri.Printf( PRINT_DEVELOPER, "Existing window at %dx%d before being destroyed\n", x, y );
+#endif
 		SDL_DestroyWindow( SDL_window );
 		SDL_window = NULL;
 	}
@@ -1063,6 +1122,12 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 
 #ifdef CMOD_RESOLUTION_HANDLING
 #ifdef CMOD_SDL3
+#ifdef CMOD_MAC_FULLSCREEN_RESTORE_FIX
+			// Establish Cocoa's windowed restore size before requesting borderless fullscreen.
+			if( borderless ) {
+				flags &= ~SDL_WINDOW_FULLSCREEN;
+			}
+#endif
 			if( ( SDL_window = SDL_CreateWindow( CLIENT_WINDOW_TITLE,
 					windowedWidth, windowedHeight, flags ) ) == NULL )
 #else
@@ -1079,8 +1144,14 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 #endif
 #endif
 			{
+#ifdef CMOD_WINDOW_HANDLING
+				// Window failure could be attribute dependent; allow trying other contexts
+				ri.Printf( PRINT_WARNING, "SDL_CreateWindow failed for context %i: %s\n", type, SDL_GetError( ) );
+				continue;
+#else
 				ri.Printf( PRINT_DEVELOPER, "SDL_CreateWindow failed: %s\n", SDL_GetError( ) );
 				break;
+#endif
 			}
 
 			SDL_glContext = SDL_GL_CreateContext( SDL_window );
@@ -1151,11 +1222,22 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 
 		if( fullscreen )
 		{
+#ifdef CMOD_WINDOW_HANDLING
+			if( !SDL_SetWindowFullscreenMode( SDL_window, borderless ? NULL : &fullscreenMode ) )
+#else
 			if( !SDL_SetWindowFullscreenMode( SDL_window, &fullscreenMode ) )
+#endif
 			{
 				ri.Printf( PRINT_WARNING, "SDL_SetWindowFullscreenMode failed: %s\n", SDL_GetError( ) );
 				goto mode_failed;
 			}
+#ifdef CMOD_MAC_FULLSCREEN_RESTORE_FIX
+			if( borderless && !SDL_SetWindowFullscreen( SDL_window, true ) )
+			{
+				ri.Printf( PRINT_WARNING, "SDL_SetWindowFullscreen failed: %s\n", SDL_GetError( ) );
+				goto mode_failed;
+			}
+#endif
 		}
 #else
 		if( fullscreen )
@@ -1566,11 +1648,18 @@ void GLimp_Init( qboolean fixedFunction )
 	r_customWidthFullscreen = ri.Cvar_Get( "r_customWidthFullscreen", "1280", CVAR_ARCHIVE | CVAR_LATCH );
 	r_customHeightFullscreen = ri.Cvar_Get( "r_customHeightFullscreen", "720", CVAR_ARCHIVE | CVAR_LATCH );
 #endif
+#ifdef CMOD_CLAMP_WINDOW_SIZE
+	r_clampWindowSize = ri.Cvar_Get( "r_clampWindowSize", "1", CVAR_ARCHIVE | CVAR_LATCH );
+#endif
 	ri.Printf( PRINT_DEVELOPER, "Glimp_Init( )\n" );
 
 	r_allowSoftwareGL = ri.Cvar_Get( "r_allowSoftwareGL", "0", CVAR_LATCH );
 	r_sdlDriver = ri.Cvar_Get( "r_sdlDriver", "", CVAR_ROM );
+#ifdef CMOD_FAST_RESIZE
+	r_allowResize = ri.Cvar_Get( "r_allowResize", "1", CVAR_ARCHIVE | CVAR_LATCH );
+#else
 	r_allowResize = ri.Cvar_Get( "r_allowResize", "0", CVAR_ARCHIVE | CVAR_LATCH );
+#endif
 	r_centerWindow = ri.Cvar_Get( "r_centerWindow", "0", CVAR_ARCHIVE | CVAR_LATCH );
 	r_preferOpenGLES = ri.Cvar_Get( "r_preferOpenGLES", "-1", CVAR_ARCHIVE | CVAR_LATCH );
 #ifdef CMOD_HIGH_DPI
@@ -1590,6 +1679,24 @@ void GLimp_Init( qboolean fixedFunction )
 	// Setting fullscreen during init currently not supported
 	ri.Cvar_Set( "r_fullscreen", "0" );
 #endif
+#endif
+
+#ifdef CMOD_WINDOW_HANDLING
+	Com_Memset( &whShared, 0, sizeof( whShared ) );
+	whShared.SDL_window = &SDL_window;
+	whShared.rend_glconfig = &glConfig;
+#ifdef CMOD_RESOLUTION_HANDLING
+	whShared.GLimp_GetDisplaySizeForMode = GLimp_GetDisplaySizeForMode;
+#endif
+#ifdef CMOD_FAST_RESIZE
+#ifdef RENDERER_GL1
+	whShared.R_ResizeRenderer = R_ResizeRenderer;
+#endif
+#endif
+#ifdef CMOD_FREE_MENU_CURSOR
+	whShared.LoadCursorImage = Stef_LoadCursorImage;
+#endif
+	ri.Stef_WindowHandling_OnGlimpInit( &whShared );
 #endif
 
 	ri.Sys_GLimpInit( );
@@ -1697,6 +1804,9 @@ success:
 
 	// This depends on SDL_INIT_VIDEO, hence having it here
 	ri.IN_Init( SDL_window );
+#ifdef CMOD_WINDOW_HANDLING
+	ri.Cvar_Set( "r_fullscreen", glConfig.isFullscreen ? "1" : "0" );
+#endif
 }
 
 
@@ -1715,6 +1825,7 @@ void GLimp_EndFrame( void )
 		SDL_GL_SwapWindow( SDL_window );
 	}
 
+#ifndef CMOD_WINDOW_HANDLING
 	if( r_fullscreen->modified )
 	{
 		int         fullscreen;
@@ -1755,4 +1866,5 @@ void GLimp_EndFrame( void )
 
 		r_fullscreen->modified = qfalse;
 	}
+#endif
 }

@@ -30,9 +30,7 @@ GOG users: If you installed Elite Force through [Good Old Games](https://www.gog
 
 - No single player support.
 - Currently no Vulkan renderer support (OpenGL only).
-- Currently no monitor selection for multi-monitor systems. You will need to set the preferred monitor as default in OS settings.
-- Limited screen resolution options in the menu (but it can be configured through the console).
-- Although other platforms are supported, the Windows releases are the most reliable and well tested.
+- Although Mac and Linux are also supported, the Windows releases are the most well tested.
 
 ## Credits
 

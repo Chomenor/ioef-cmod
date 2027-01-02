@@ -69,6 +69,7 @@ set(ELITEFORCE_CLIENT_SOURCES
     ${SOURCE_DIR}/cmod/cmod_crosshair_builtins.c
     ${SOURCE_DIR}/cmod/cmod_map_adjust.c
     ${SOURCE_DIR}/cmod/snd_codec_mp3.c
+    ${SOURCE_DIR}/cmod/window_handling.c
     ${ELITEFORCE_MAD_SOURCES}
 )
 

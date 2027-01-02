@@ -60,6 +60,10 @@ static struct {
 
 	GLuint resolve_framebuffer;
 	GLuint resolve_renderbuffer_depth;
+#ifdef CMOD_FAST_RESIZE
+	GLint uvscale_uniform;
+	int texture_width, texture_height;
+#endif
 } fbo_state;
 
 // Preserve OOM across retries and shutdown. Reset only in framebuffer_init and framebuffer_resize.
@@ -195,6 +199,9 @@ static qboolean fbo_gls_init(void) {
 	LOAD_FBO_PROC(GetUniformLocation);
 	LOAD_FBO_PROC(Uniform1i);
 	LOAD_FBO_PROC(Uniform1f);
+#ifdef CMOD_FAST_RESIZE
+	LOAD_FBO_PROC(Uniform2f);
+#endif
 	LOAD_FBO_PROC(EnableVertexAttribArray);
 	LOAD_FBO_PROC(VertexAttribPointer);
 	LOAD_FBO_PROC(DisableVertexAttribArray);
@@ -267,6 +274,34 @@ static void attach_render_texture_to_fbo(GLenum fbo, GLuint texture) {
 	GL_BindFramebuffer(GL_FRAMEBUFFER_EXT, fbo);
 	qglFramebufferTexture2D(GL_FRAMEBUFFER_EXT, GL_COLOR_ATTACHMENT0_EXT, GL_TEXTURE_2D, texture, 0); }
 
+#ifdef CMOD_FAST_RESIZE
+/* Capacity is independent of the viewport. Reserve the current display's
+ * pixel extent to avoid reallocating storage for every step of a window drag. */
+static void fbo_get_alloc_size(int width, int height, int *allocWidth, int *allocHeight) {
+	extern SDL_Window *SDL_window;
+	SDL_DisplayID display = SDL_window ? SDL_GetDisplayForWindow(SDL_window) : 0;
+	const SDL_DisplayMode *mode = display ? SDL_GetDesktopDisplayMode(display) : NULL;
+	int maxTextureSize = 0, maxRenderbufferSize = 0;
+	int limit;
+
+	*allocWidth = width;
+	*allocHeight = height;
+	qglGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTextureSize);
+	qglGetIntegerv(GL_MAX_RENDERBUFFER_SIZE_EXT, &maxRenderbufferSize);
+	limit = MIN(maxTextureSize, maxRenderbufferSize);
+	if(mode && mode->w > 0 && mode->h > 0 && mode->pixel_density > 0.0f) {
+		// This is only a capacity estimate. Actual rendering dimensions always
+		// come directly from SDL_GetWindowSizeInPixels, without manual scaling.
+		double desktopWidth = ceil((double)mode->w * mode->pixel_density);
+		double desktopHeight = ceil((double)mode->h * mode->pixel_density);
+		if(desktopWidth > 0.0 && desktopWidth <= limit && desktopHeight > 0.0 && desktopHeight <= limit) {
+			*allocWidth = MAX(width, (int)desktopWidth);
+			*allocHeight = MAX(height, (int)desktopHeight);
+		}
+	}
+}
+#endif
+
 static GLuint create_render_texture(void) {
 	// Returns texture name on success, 0 on error
 	// Name must come from glGenTextures; a fixed name can collide with engine
@@ -275,7 +310,11 @@ static GLuint create_render_texture(void) {
 	qglGenTextures(1, &texture);
 	if(!texture) return 0;
 	bind_render_texture(texture);
+#ifdef CMOD_FAST_RESIZE
+	qglTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, fbo_state.texture_width, fbo_state.texture_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+#else
 	qglTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, glConfig.vidWidth, glConfig.vidHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+#endif
 
 	// Set all necessary texture parameters.
 	qglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -335,9 +374,16 @@ static GLuint glsl_create_gamma_program(void) {
 	const char vertex_data[] = "#version 120\n"
 		"attribute vec3 vertexPosition_modelspace;\n"
 		"varying vec2 UV;\n"
+#ifdef CMOD_FAST_RESIZE
+		"uniform vec2 uvScale;\n"
+		"void main(){\n"
+		"   gl_Position = vec4(vertexPosition_modelspace,1);\n"
+		"   UV = ((vertexPosition_modelspace.xy+vec2(1,1))/2.0) * uvScale;\n"
+#else
 		"void main(){\n"
 		"   gl_Position = vec4(vertexPosition_modelspace,1);\n"
 		"   UV = (vertexPosition_modelspace.xy+vec2(1,1))/2.0;\n"
+#endif
 		"}\n";
 	char fragment_data[1000];
 	Com_sprintf(fragment_data, sizeof(fragment_data), "#version 120\n"
@@ -447,6 +493,20 @@ static qboolean fbo_create_resources(void) {
 
 	if(!fbo_gls_init()) return qfalse;
 
+#ifdef CMOD_FAST_RESIZE
+	{
+		int maxTextureSize = 0;
+		if(!fbo_state.texture_width || !fbo_state.texture_height) {
+			fbo_get_alloc_size(glConfig.vidWidth, glConfig.vidHeight, &fbo_state.texture_width, &fbo_state.texture_height); }
+		qglGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTextureSize);
+		qglGetIntegerv(GL_MAX_RENDERBUFFER_SIZE_EXT, &maxRenderbufferSize);
+		if(fbo_state.texture_width > maxTextureSize || fbo_state.texture_height > maxTextureSize ||
+				fbo_state.texture_width > maxRenderbufferSize || fbo_state.texture_height > maxRenderbufferSize) {
+			Com_Printf("fbo_init failed to verify storage limits\n");
+			return qfalse; }
+	}
+#endif
+
 	qglGetIntegerv(GL_MAX_RENDERBUFFER_SIZE_EXT, &maxRenderbufferSize);
 	if(glConfig.vidWidth > maxRenderbufferSize || glConfig.vidHeight > maxRenderbufferSize) {
 		Com_Printf("fbo_init failed to verify renderbuffer max size\n");
@@ -462,6 +522,12 @@ static qboolean fbo_create_resources(void) {
 		Com_Printf("fbo_init failed to create texture uniform\n");
 		return qfalse; }
 	fbo_state.gamma_uniform = qglGetUniformLocation(fbo_state.gamma_program, "gamma");
+#ifdef CMOD_FAST_RESIZE
+	fbo_state.uvscale_uniform = qglGetUniformLocation(fbo_state.gamma_program, "uvScale");
+	if(fbo_state.uvscale_uniform < 0) {
+		Com_Printf("fbo_init failed to create uvscale uniform\n");
+		return qfalse; }
+#endif
 
 	fbo_state.quad_vertexbuffer = create_quad_vertexbuffer();
 	if(!fbo_state.quad_vertexbuffer) {
@@ -493,6 +559,10 @@ static qboolean fbo_create_resources(void) {
 			return qfalse; }
 	}
 
+#ifdef CMOD_FAST_RESIZE
+	width = fbo_state.texture_width;
+	height = fbo_state.texture_height;
+#endif
 	if(!fbo_allocate_renderbuffers(width, height)) return qfalse;
 	qglNamedFramebufferRenderbufferEXT(fbo_state.draw_framebuffer, depthAttachment, GL_RENDERBUFFER_EXT, fbo_state.draw_renderbuffer_depth);
 	if(r_ext_multisample->integer) {
@@ -534,6 +604,18 @@ static void fbo_init(void) {
 	if(!r_framebuffer->integer || glConfig.stereoEnabled || r_anaglyphMode->integer) return;
 
 	success = fbo_try_init();
+#ifdef CMOD_FAST_RESIZE
+	// Retry a failed display reserve at the actual render size only if GL
+	// reported no OOM during the attempt or cleanup.
+	if(!success && (fbo_state.texture_width > glConfig.vidWidth || fbo_state.texture_height > glConfig.vidHeight)) {
+		framebuffer_shutdown();
+		if(fbo_outOfMemory) return;
+		Com_Printf("Retrying framebuffer allocation without display-sized reserve\n");
+		fbo_state.texture_width = glConfig.vidWidth;
+		fbo_state.texture_height = glConfig.vidHeight;
+		success = fbo_try_init();
+	}
+#endif
 	if(!success) {
 		framebuffer_shutdown();
 		return;
@@ -550,6 +632,102 @@ void framebuffer_init(void) {
 		ri.Printf(PRINT_WARNING, "GL_OUT_OF_MEMORY during framebuffer initialization. Disabling framebuffer gamma.\n");
 	}
 }
+
+#ifdef CMOD_FAST_RESIZE
+/* Reallocate existing GL objects. Bind the texture directly and update the
+ * binding cache, which may otherwise skip the bind. */
+static qboolean fbo_resize_storage(int width, int height) {
+	GLenum drawStatus, resolveStatus = GL_FRAMEBUFFER_COMPLETE_EXT;
+
+	// Once GL reports OOM, even a successful retry cannot establish that
+	// the rest of the renderer's GL state is still usable.
+	if(fbo_outOfMemory) return qfalse;
+
+	qglBindTexture(GL_TEXTURE_2D, fbo_state.render_texture);
+	glState.currenttextures[glState.currenttmu] = fbo_state.render_texture;
+	qglTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+	qglBindTexture(GL_TEXTURE_2D, 0);
+	glState.currenttextures[glState.currenttmu] = 0;
+	if(!fbo_check_errors("while resizing framebuffer texture")) return qfalse;
+
+	if(!fbo_allocate_renderbuffers(width, height)) return qfalse;
+	if(r_ext_multisample->integer) {
+		resolveStatus = qglCheckNamedFramebufferStatusEXT(fbo_state.resolve_framebuffer, GL_FRAMEBUFFER_EXT);
+	}
+	drawStatus = qglCheckNamedFramebufferStatusEXT(fbo_state.draw_framebuffer, GL_FRAMEBUFFER_EXT);
+	if(!fbo_check_errors("during storage reallocation") || drawStatus != GL_FRAMEBUFFER_COMPLETE_EXT ||
+			resolveStatus != GL_FRAMEBUFFER_COMPLETE_EXT) return qfalse;
+
+	// Keep the previous capacity available for recovery until the clear succeeds.
+	fbo_clear_storage(width, height);
+	if(!fbo_check_errors("while clearing resized storage")) return qfalse;
+	fbo_state.texture_width = width;
+	fbo_state.texture_height = height;
+	return qtrue;
+}
+
+resizeResult_t framebuffer_resize(int width, int height) {
+	fbo_outOfMemory = qfalse;
+	if(!tr.framebuffer_active || width <= 0 || height <= 0) return RESIZE_FAILED;
+
+	fbo_check_errors("before resize");
+	if(fbo_outOfMemory) goto shutdown;
+	if(width > fbo_state.texture_width || height > fbo_state.texture_height) {
+		const int growWidth = MAX(width, fbo_state.texture_width);
+		const int growHeight = MAX(height, fbo_state.texture_height);
+		int newWidth, newHeight;
+		int maxTextureSize = 0, maxRenderbufferSize = 0;
+		fbo_get_alloc_size(growWidth, growHeight, &newWidth, &newHeight);
+		qglGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTextureSize);
+		qglGetIntegerv(GL_MAX_RENDERBUFFER_SIZE_EXT, &maxRenderbufferSize);
+		if(!fbo_check_errors("while querying resize limits")) {
+			if(fbo_outOfMemory) goto shutdown;
+			return RESIZE_FAILED;
+		}
+		if(newWidth > maxTextureSize || newHeight > maxTextureSize ||
+				newWidth > maxRenderbufferSize || newHeight > maxRenderbufferSize) {
+			Com_Printf("framebuffer_resize failed to verify storage limits\n");
+			return RESIZE_FAILED; }
+
+		// Finish frames referencing the old storage before reallocating it.
+		qglFinish();
+		if(fbo_resize_storage(newWidth, newHeight)) return RESIZE_SUCCESS;
+
+		// Drop the display reserve first, keeping existing capacity for subsequent drag steps.
+		if((newWidth != growWidth || newHeight != growHeight) &&
+				fbo_resize_storage(growWidth, growHeight)) return RESIZE_SUCCESS;
+
+		// A change of orientation may only fit at the exact drawable size.
+		if((growWidth != width || growHeight != height) &&
+				fbo_resize_storage(width, height)) return RESIZE_SUCCESS;
+	} else {
+		fbo_clear_storage(fbo_state.texture_width, fbo_state.texture_height);
+		if(fbo_check_errors("while clearing resized storage")) return RESIZE_SUCCESS;
+		if(fbo_outOfMemory) goto shutdown;
+		qglFinish();
+	}
+
+	// A failed clear can also mean the existing framebuffer is incomplete.
+	// Only defer the restart after validating and clearing the old storage.
+	if(!fbo_outOfMemory) {
+		Com_Printf("framebuffer_resize failed; restoring previous size\n");
+		if(fbo_resize_storage(fbo_state.texture_width, fbo_state.texture_height)) {
+			return RESIZE_FAILED;
+		}
+	}
+
+shutdown:
+	framebuffer_shutdown();
+	if(!fbo_outOfMemory) {
+		// glConfig still describes the previous render size.
+		fbo_init();
+		if(tr.framebuffer_active) return RESIZE_FAILED;
+	}
+	if(fbo_outOfMemory) Com_Printf("framebuffer_resize: GL_OUT_OF_MEMORY; video restart required\n");
+	else Com_Printf("framebuffer_resize failed to restore framebuffer gamma\n");
+	return RESIZE_RESTART_REQUIRED;
+}
+#endif
 
 /* ******************************************************************************** */
 // Rendering
@@ -576,6 +754,10 @@ static void glsl_render(void) {
 	bind_render_texture(fbo_state.render_texture);
 	qglUniform1i(fbo_state.texture_uniform, 0);
 	qglUniform1f(fbo_state.gamma_uniform, 1.0f / gamma);
+#ifdef CMOD_FAST_RESIZE
+	qglUniform2f(fbo_state.uvscale_uniform, (float)glConfig.vidWidth / fbo_state.texture_width,
+		(float)glConfig.vidHeight / fbo_state.texture_height);
+#endif
 
 	// 1rst attribute buffer : vertices
 	qglEnableVertexAttribArray(0);

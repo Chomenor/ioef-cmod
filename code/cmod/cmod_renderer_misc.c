@@ -453,6 +453,39 @@ void RB_ShaderOverbright( void ) {
 
 #endif	// CMOD_BRIGHTNESS_CORE
 
+#ifdef CMOD_FREE_MENU_CURSOR
+
+#if IS_GL1
+void R_LoadImage( const char *name, byte **pic, int *width, int *height );
+#else
+void R_LoadImage( const char *name, byte **pic, int *width, int *height, GLenum *picFormat, int *numMips );
+#endif
+
+/*
+=================
+Stef_LoadCursorImage
+
+Load the image as RGBA32. Returns NULL on error. Valid result must be freed with Z_Free.
+=================
+*/
+byte *Stef_LoadCursorImage( const char *name, int *width, int *height ) {
+	byte *pixels;
+#if IS_GL1
+	R_LoadImage( name, &pixels, width, height );
+#else
+	GLenum format;
+	int numMips;
+	R_LoadImage( name, &pixels, width, height, &format, &numMips );
+	if ( pixels && format != GL_RGBA8 && format != GL_SRGB8_ALPHA8_EXT ) {
+		ri.Free( pixels );
+		return NULL;
+	}
+#endif
+	return pixels;
+}
+
+#endif	// CMOD_FREE_MENU_CURSOR
+
 /*
 =================
 Stef_RendererMiscInit

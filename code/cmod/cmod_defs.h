@@ -175,30 +175,11 @@
 // Graphics
 /* ******************************************************************************** */
 
-// [FEATURE] Adds r_modeFullscreen, r_customWidthFullscreen, and r_customHeightFullscreen
-// cvars to separate fullscreen dimensions from windowed.
-#if !defined( __EMSCRIPTEN__ )
-#define CMOD_RESOLUTION_HANDLING
-#endif
-
-// [FEATURE] Adds r_highDpi cvar to prefer the full resolution of high-dpi monitors
-// on Mac and Wayland without upscaling.
-// AI USE: AI generated (~70%)
-#if defined( ENABLE_AI_FEATURES ) && defined( CMOD_SDL3 )
-#define CMOD_HIGH_DPI
-#endif
-
 // [FEATURE] Support scaling console/chat font with display resolution (controlled by cmod_font_scaling cvar)
 #define CMOD_FONT_SCALING
 
 // [FEATURE] Support modifying sky color in fastsky mode via r_fastskyColor cvar
 #define CMOD_FASTSKY_COLOR
-
-// [FEATURE] Support engine-based aspect correction for mods with no native support
-// AI USE: Fixes and tweaks (10%)
-#if !defined(DEDICATED) && defined(NEW_FILESYSTEM)	// required
-#define CMOD_ENGINE_ASPECT_CORRECT
-#endif
 
 // [FEATURE] Support fading HUD graphics to reduce potential burn-in on OLED displays
 #define CMOD_ANTI_BURNIN
@@ -206,11 +187,6 @@
 // [BUGFIX] Restore original EF environment mapped shader behavior
 // Controlled by "r_envMapMode" cvar: -1=auto, 0=EF style, 1=Q3 style
 #define CMOD_EF_ENVIRONMENT_MAP_MODE
-
-// [BUGFIX] Fixes potential vid restart loop issues (potentially related to r_fullscreenMode support)
-#if !defined( __EMSCRIPTEN__ )
-#define CMOD_IGNORE_RESIZE_MESSAGES
-#endif
 
 // [BUGFIX] Fix potential graphics glitch during loading screen
 #define CMOD_LOADINGSCREEN_FIX
@@ -382,6 +358,88 @@
 // [TWEAK] Defer loading HTTP library until needed for download, like earlier ioq3 versions.
 // Saves ~10ms startup time.
 #define CMOD_DEFER_HTTP
+
+#endif	// !DEDICATED
+
+/* ******************************************************************************** */
+// Window Management
+/* ******************************************************************************** */
+
+#ifndef DEDICATED
+
+// [FEATURE] Adds r_modeFullscreen, r_customWidthFullscreen, and r_customHeightFullscreen
+// cvars to separate fullscreen dimensions from windowed.
+#if !defined( __EMSCRIPTEN__ )
+#define CMOD_RESOLUTION_HANDLING
+#endif
+
+// [FEATURE] Adds r_highDpi cvar to prefer the full resolution of high-dpi monitors
+// on Mac and Wayland without upscaling.
+// AI USE: AI generated (~70%)
+#if defined( ENABLE_AI_FEATURES ) && defined( CMOD_SDL3 )
+#define CMOD_HIGH_DPI
+#endif
+
+// [FEATURE] Various window handling improvements and scaffolding for other features.
+// Adds r_borderlessFullscreen cvar to enable borderless fullscreen (applies only in
+// fullscreen mode with r_modeFullscreen set to the default of -2).
+// AI USE: AI assisted (~30%)
+#if defined( ENABLE_AI_FEATURES ) && defined( CMOD_SDL3 )
+#define CMOD_WINDOW_HANDLING
+#endif
+
+// [FEATURE] Adds r_clampWindowSize cvar to avoid creating a window too large for
+// the display.
+// AI USE: AI generated (~70%)
+#if defined( ENABLE_AI_FEATURES ) && defined( CMOD_RESOLUTION_HANDLING ) && defined( CMOD_SDL3 )
+#define CMOD_CLAMP_WINDOW_SIZE
+#endif
+
+// [FEATURE] Try to restore the previous monitor and window position during vid_restart,
+// and also on application startup if r_restoreWindowPosition is enabled.
+// AI USE: AI generated (~70%)
+#if defined( ENABLE_AI_FEATURES ) && defined( CMOD_RESOLUTION_HANDLING ) && defined( CMOD_WINDOW_HANDLING )
+#define CMOD_RESTORE_WINDOW_POSITION
+#endif
+
+// [FEATURE] Support fast window resizing without vid_restart when supported
+// by UI, cgame, and renderer.
+// AI USE: AI generated (~70%)
+#if defined( ENABLE_AI_FEATURES ) && defined( CMOD_WINDOW_HANDLING )
+#define CMOD_FAST_RESIZE
+#endif
+
+// [FEATURE] Support fast fullscreen switching without vid_restart when
+// fast resize support is available.
+// AI USE: AI generated (~70%)
+#if defined( ENABLE_AI_FEATURES ) && defined( CMOD_FAST_RESIZE )
+#define CMOD_FAST_FULLSCREEN_SWITCH
+#endif
+
+// [FEATURE] Allow mouse to be released and leave window during menus when
+// supported by UI.
+// AI USE: AI generated (~70%)
+#if defined( ENABLE_AI_FEATURES ) && defined( CMOD_WINDOW_HANDLING )
+#define CMOD_FREE_MENU_CURSOR
+#endif
+
+// [FEATURE] Support engine-based aspect correction for mods without native support.
+// AI USE: Fixes and tweaks (10%)
+#if defined( NEW_FILESYSTEM )
+#define CMOD_ENGINE_ASPECT_CORRECT
+#endif
+
+// [FEATURE] Workaround for window size issues on Mac when window is initialized
+// as borderless fullscreen then changed to windowed mode.
+// AI USE: AI generated (~90%)
+#if defined( ENABLE_AI_FEATURES ) && defined( CMOD_WINDOW_HANDLING ) && defined( __APPLE__ )
+#define CMOD_MAC_FULLSCREEN_RESTORE_FIX
+#endif
+
+// [BUGFIX] Old fix for potential vid restart loop issues
+#if !defined( __EMSCRIPTEN__ ) && !defined( CMOD_WINDOW_HANDLING )
+#define CMOD_IGNORE_RESIZE_MESSAGES
+#endif
 
 #endif	// !DEDICATED
 

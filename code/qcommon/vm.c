@@ -858,6 +858,9 @@ vm_t *VM_Create( const char *module, intptr_t (*systemCalls)(intptr_t *),
 #ifdef CMOD_MARIO_MOD_FIX
 	Stef_MarioModFix_OnVMCreate( module, vm->source_file );
 #endif
+#ifdef CMOD_WINDOW_HANDLING
+	Stef_WindowHandling_OnVMCreate( module );
+#endif
 	if ( !vm->source_file ) {
 		return NULL;
 	}
